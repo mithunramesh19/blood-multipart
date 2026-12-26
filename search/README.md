@@ -117,3 +117,5 @@ word scanner a better optimization candidate than the index append.
 [Paired passage scanner optimization](SCANNERS.md).
 
 [Check retrieval against repository documentation](QUALITY.md).
+
+[Compare overlap and heading boundaries on held-out articles](HELDOUT.md).
