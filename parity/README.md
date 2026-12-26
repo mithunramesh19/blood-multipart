@@ -1,57 +1,113 @@
-# Multipart callback parity
+# Does the uploaded file arrive intact?
 
-Use Python 3.11+ in an isolated environment. From the project root, run
+Imagine you upload a photo and a caption. Your browser sends them together,
+with special lines called *boundaries* that tell the server where each part
+ends. This format is called a multipart upload.
+
+The server can read the upload a little at a time so it doesn't have to keep
+the whole photo in memory. But what if one read ends halfway through a
+boundary? If the server mistakes the first half for part of the photo, it
+adds extra bytes to the file. If it mistakes a similar pattern inside the
+photo for a boundary, it cuts the file short.
+
+We're building a multipart reader in Blood. Before we compare its speed and
+memory use with Python's `python-multipart` library, we need to know that
+both readers extract the same files and form fields.
+
+## What the tests check
+
+We give Python each sample upload in one piece, then read it again in
+pieces of 1, 2, 7, 31 and 65,536 bytes. When we run Blood, we give it the
+same samples at the same five sizes.
+
+- **The contents must stay the same.** Reading `a` and then `bc` is fine if
+  the original file contained `abc`. Adding, losing or changing a byte fails
+  the check.
+- **The parts must stay separate.** Each file or field must start and end in
+  the right place. Its headers, which describe things like the field name
+  and filename, must match in order and capitalization, including any duplicates.
+- **An unfinished upload must fail.** Python can stop without reporting an
+  error or confirming that the upload finished. We require Blood to reject
+  those uploads so an application can avoid saving a partial file as complete.
+
+These tests compare the bytes each reader reports. They don't send requests
+over a network, turn field contents into text or save files to disk.
+
+## Run the checks with Python
+
+From the project root, use Python 3.11 or later in a virtual environment.
 
 ```sh
 python3 -m pip install -r parity/requirements.txt
 python3 -m unittest discover -s parity
 python3 parity/check.py --oracle-only
+```
+
+The four unit tests check the comparison code. The `--oracle-only` command
+checks whether Python gives the same result for all five read sizes.
+With 47 samples, expect **235/235 checks passed**. The three messages about
+unfinished uploads are expected. These commands don't run Blood.
+
+## Compare Blood with Python
+
+If you have a compiled Blood reader, pass its path to the same script.
+
+```sh
 python3 parity/check.py ./blood-multipart
 ```
 
-The mock tests exercise the comparison code. The oracle-only pass checks whether the
-reference agrees with itself across read sizes. Only the last command runs Blood.
+The script names the sample and read size for each failure. For example,
+`chunk=1` means the reader received one byte at a time.
 
-The harness sends each raw body to the executable on stdin. Arguments are the
-boundary without the protocol's two leading hyphens and the requested read size
-(1, 2, 7, 31 or 65536 bytes). A successful parse exits 0 and writes one event per
-line. `P` starts a part, `H <key-hex> <value-hex>` reports a header, `D <hex>`
-carries body bytes, `E` ends a part and `F` ends the message. Header order,
-duplicates and case matter. Consecutive data callbacks can split anywhere.
+### How the script talks to Blood
 
-Malformed messages must exit 1 without emitting `F`. Partial callbacks and error
-offsets are outside this comparison. Truncated input is a deliberate policy
-difference. Python 0.0.37 can return from `finalize()` without firing `on_end`.
-The harness flags those cases and requires Blood to reject them. Applications
-should commit output only after successful completion.
+The script sends the upload through standard input. It passes two arguments
+to the program, the boundary string without the two leading hyphens and the
+number of bytes to read at a time.
 
-These tests target `MultipartParser` callbacks. They compare raw transfer-encoded
-bytes and do not exercise form decoding, file spooling or HTTP transport.
+On success, the program exits with code 0 and prints one line for each event.
+It writes header names, header values and file or field contents as hexadecimal
+pairs so even bytes that can't be printed as text can be compared.
 
-## Where the test cases come from
+| Output | Meaning |
+| --- | --- |
+| `P` | A file or field starts. |
+| `H <key-hex> <value-hex>` | The reader found a header with this name and value. |
+| `D <hex>` | These bytes belong to the current file or field. |
+| `E` | The current file or field ends. |
+| `F` | The entire upload is complete. |
 
-We copied 35 multipart request bodies (the `.http` files) and the Apache 2.0
-license from [python-multipart 0.0.37](https://pypi.org/project/python-multipart/0.0.37/#files)
+The script joins consecutive `D` lines before comparing them. In the example
+below, the last hyphen arrives on its own with 11-byte reads. Both read sizes
+should yield the same three bytes, `abc`.
+
+![Two ways to read the same upload, both yielding abc](../docs/parity.svg)
+
+For invalid or unfinished uploads, Blood must exit with code 1 without
+printing `F`. The script ignores any parts Blood reported before the error
+and the exact position where it stopped.
+
+## Where the samples come from
+
+We copied 35 sample uploads (the `.http` files) and the Apache 2.0 license
+from [python-multipart 0.0.37](https://pypi.org/project/python-multipart/0.0.37/#files)
 by Andrew Dunham and contributors. The copies in `fixtures/` are unchanged.
+
+We added 12 cases. One includes all 256 possible byte values and patterns
+that look like boundaries. Five cover a missing final hyphen, a missing
+blank line after the headers, empty input, a stray line break in a header
+value and repeated headers.
+
+The last six cases check what happens when a header line is 4,224 or 4,225
+bytes long, when a part has eight or nine headers, and when a boundary is
+followed by 5,000 spaces or invalid padding.
+
+### How to verify the original samples
 
 The SHA-256 checksum of the source archive is
 `fb853e2f2e160cd6139a296c638bb656ab78c5fd37ae07b73e50801b7d936808`.
 
-For 34 of the 35 request bodies, we took the multipart boundary from the first
-line of the matching YAML file in python-multipart. The exception is
-`single_field_blocks`. The python-multipart test suite skips this case in its
-parameterized tests and runs it separately in `test_feed_blocks`, where it
-sets the boundary to the literal string `boundary`. We use the same value.
-
-We added 12 test cases. One checks that the parser preserves all 256
-possible byte values and sequences that look like multipart delimiters.
-Five more cover a truncated closing delimiter, a missing blank line at
-the end of the headers, empty input, a line feed without a preceding
-carriage return in a header value, and duplicate headers.
-
-The remaining six cases test the parser’s limits. We use header lines of
-4,224 and 4,225 bytes and parts with eight and nine headers. We also check
-how the parser handles a delimiter followed by 5,000 spaces or by invalid
-padding.
-
-![One message read at two sizes](../docs/parity.svg)
+For 34 samples, the first line of the matching YAML file gives the boundary
+we recorded in [boundaries.json](fixtures/boundaries.json). For the remaining
+sample, `single_field_blocks`, python-multipart runs a separate test called
+`test_feed_blocks`. We use the same boundary it specifies, the word `boundary`.
