@@ -1,0 +1,32 @@
+// Prototype only. d contains the original prefix when step resumes after More.
+priv fn scan_body(mut p: Parser, d: [u8]) -> Event {
+    let marker = p.marker.view_range(0, p.marker.len())
+    let at: u64 = 0
+    while at < d.len {
+        if p.matched == 0 {
+            at = d.find_byte(at, d.len, 13)
+            if at == d.len { break }
+        }
+        while p.matched < marker.len && at + p.matched < d.len &&
+              d[at + p.matched] == marker[p.matched] {
+            p.matched += 1
+        }
+        if p.matched == marker.len || at + p.matched == d.len {
+            if at > 0 {
+                p.matched = 0
+                break
+            }
+            if p.matched == marker.len {
+                let event = delimiter(mut p, d, marker.len)
+                if !(event is .More) { p.matched = 0 }
+                return event
+            }
+            return .More
+        }
+        // A mismatching CR may start the real delimiter. Revisit it.
+        at += p.matched
+        p.matched = 0
+    }
+    p.used = at
+    .Data
+}

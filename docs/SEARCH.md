@@ -148,3 +148,12 @@ two versus one passage. Median inference plus citation checks rose from
 a fast preview with a three-passage answer.
 
 [18dc828](https://github.com/mithunramesh19/blood-multipart/blob/18dc828/search/ANSWERS.md) · `sh native/build.sh && python -m search.cutoff --report < search/cutoff.jsonl`
+
+### [#33](https://github.com/mithunramesh19/blood-multipart/pull/33) Replay each decision at its own revision
+
+[ffbd9ea](https://github.com/mithunramesh19/blood-multipart/tree/ffbd9ea/ci)
+tests 31 frozen PR snapshots and the current checkout independently. This
+preserves the multi-file branch and old parser ABI, at the cost of a full
+fetch. Run `python -m unittest ci.test_replay` to check the guide and
+manifest. Next, [challenge the delimiter scanner](../native/boundary/README.md)
+with mismatches that start a new delimiter. Keep earlier byte checks intact.

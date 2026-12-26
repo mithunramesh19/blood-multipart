@@ -103,3 +103,5 @@ This shared-host experiment measures local HTTP ingestion. A remote client,
 TLS, persistence, many more workers or a different request mix could change
 the ranking. For bulk uploads, profile client CPU and network bandwidth on
 independent hosts before investing in parser changes.
+
+[Compare three boundary scanners at every split](native/boundary/README.md).
