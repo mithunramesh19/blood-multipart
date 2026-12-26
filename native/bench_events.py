@@ -4,6 +4,7 @@ from itertools import permutations
 import json
 from pathlib import Path
 from statistics import median
+import subprocess
 import sys
 from time import perf_counter_ns
 
@@ -38,6 +39,13 @@ def trial(factory, payloads, chunks):
 
 
 def main(baseline):
+    expected = "e862c43b50eb9f7e28a37562b13222e0f710f9df"
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=baseline, text=True)
+    changes = subprocess.check_output(["git", "status", "--porcelain"], cwd=baseline)
+    if revision.strip() != expected or changes:
+        raise ValueError(f"Expected a clean baseline worktree at {expected}")
+    if python_multipart.__version__ != "0.0.37":
+        raise ValueError("Install the pinned python-multipart from parity/requirements.txt")
     spec = spec_from_file_location("baseline", baseline / "native/__init__.py")
     old = module_from_spec(spec)
     spec.loader.exec_module(old)

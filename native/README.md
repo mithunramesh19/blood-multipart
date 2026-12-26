@@ -64,7 +64,9 @@ do some speculative work before discovering a callback failure.
 
 Compare the two builds from the repository root with the same environment
 as above. Use only a trusted baseline worktree. The benchmark imports both
-adapters and their native libraries into one interpreter.
+adapters and their native libraries into one interpreter. It requires a
+clean checkout at the pinned revision and python-multipart 0.0.37. Build
+the library in that checkout as well, since Git ignores compiled artifacts.
 
 ```sh
 git worktree add --detach ../blood-event-baseline e862c43
