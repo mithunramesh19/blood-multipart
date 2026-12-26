@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# The current tree always gets a fresh CLI, parser bridge and passage scanner.
+set -euo pipefail
+blood check
+blood test
+blood build app.main --release -o blood-multipart
+python -m unittest ci.test_replay
+python -m unittest discover -s parity
+python parity/check.py ./blood-multipart
+python -m unittest test_server test_workers test_load test_dashboard
+sh native/build.sh
+sh search/build_split.sh
+python -m unittest discover -s native -t .
+python -m unittest framework.test_protocol formats.test_fixtures formats.test_report \
+    formats.test_workload formats.test_trace.TraceTests.test_saved_trace_matches_http
+for parser in python blood; do
+    export PARSER=$parser
+    python -m unittest framework.test_app formats.test_ingest formats.test_burst
+    python -m unittest discover -s search
+done
+python -m search.rank_report search/dev.jsonl search/test.jsonl
+python -m search.answer_report < search/answers.jsonl
+python -m search.cross_report < search/crossed.jsonl
+python -m search.cutoff --report < search/cutoff.jsonl
