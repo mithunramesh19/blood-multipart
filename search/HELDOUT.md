@@ -38,3 +38,10 @@ success only for an exact annotated answer and matching volume and start.
 Report failures separately with no oracle retries. Reverse parser order
 and report per-pass timings on matched successes. Model loading and HTTP
 are outside the timer.
+
+## Development decision
+
+[Development ranks](dev.jsonl) select **BM25 with both overlap and heading
+resets**. It placed an annotated answer in the first three passages for
+84/96 questions and first for 70/96. Use this setting for the answer timer
+even if a different configuration wins on the held-out questions.
