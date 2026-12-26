@@ -5,6 +5,10 @@ The [Blood library](pkg/multipart/) parses streaming multipart requests.
 The CLI, HTTP workers and dashboards demonstrate and test the library.
 They are separate from its dependencies.
 
+To compare the same FastAPI endpoint with both parsers in Docker, see the
+[FastAPI experiment](framework/README.md). The browser demo below measures
+standalone parsers and has a different timing boundary.
+
 For the controlled 500-file comparison, open
 [the folder experiment](http://127.0.0.1:3000/load#folder) after starting Docker.
 The 1,024-file case exceeds Starlette’s default file limit.
