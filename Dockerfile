@@ -17,5 +17,6 @@ RUN blood test && blood build --release -o blood-multipart
 COPY parity parity
 COPY bench.py .
 RUN chmod -R a+rX /app
+COPY --chmod=644 index.html server.py test_server.py ./
 USER 65534:65534
-CMD ["sh", "-ec", "python -m unittest discover -s parity && python parity/check.py ./blood-multipart && python bench.py"]
+CMD ["sh", "-ec", "python -m unittest discover -s parity && python -m unittest test_server && python parity/check.py ./blood-multipart && python bench.py"]
