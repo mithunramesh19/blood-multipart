@@ -24,3 +24,9 @@ class HeldoutTests(unittest.TestCase):
         for c in cases:
             for pos, answer in c["gold"]:
                 self.assertEqual(docs[c["doc"]][pos:pos + len(answer)], answer)
+
+    def test_hit_requires_exact_volume_and_complete_span(self):
+        from search.ranking import rank
+        case = dict(doc=1, gold=[(5, "Tokyo")])
+        self.assertEqual(rank(case, [(0, 5, "Tokyo"), (1, 5, "Tok"), (1, 4, " Tokyo")]), 3)
+        self.assertIsNone(rank(case, [(1, 6, "Tokyo")]))
