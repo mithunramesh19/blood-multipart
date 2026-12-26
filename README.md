@@ -9,6 +9,8 @@ To compare the same FastAPI endpoint with both parsers in Docker, see the
 [FastAPI experiment](framework/README.md). The browser demo below measures
 standalone parsers and has a different timing boundary.
 
+[Compare eight file formats](formats/README.md) under the same FastAPI upload path.
+
 For the controlled 500-file comparison, open
 [the folder experiment](http://127.0.0.1:3000/load#folder) after starting Docker.
 The 1,024-file case exceeds Starlette’s default file limit.
