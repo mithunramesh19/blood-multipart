@@ -41,3 +41,26 @@ The [full ranges](docs/run.txt) show why any speed ratio belongs to this run.
 A warm HTTP worker, disk writes or a slow network can change the outcome.
 
 See the [Blood API](PARSER.md) and [parity contract](parity/README.md).
+
+## Try a live upload
+
+```sh
+docker compose up --build
+```
+
+Open [localhost](http://127.0.0.1:3000/). Run the 1 MiB example, then try
+64 MiB. Switch between runs in the results menu. Open the verification row
+to see the digest and median times. Stop with `docker compose down`.
+
+![Live browser upload and parser comparison](docs/upload.png)
+
+The browser sends one file immediately after selection. Use generated files
+for testing. The server stores the request temporarily on disk, checks each
+parser's output against the original payload, then replays it three times
+per parser. A second upload during measurement receives HTTP 409. The file
+limit is 128 MiB. Allow about 256 MiB of temporary disk space. The browser
+may also hold the file in memory for hashing.
+
+Upload progress measures the browser sending the multipart request. The bars
+measure separate local replays. A slow connection can dominate total latency
+even when one parser is much faster. The server is for local experiments only.

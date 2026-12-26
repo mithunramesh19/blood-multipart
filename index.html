@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Upload a file to compare Blood and python-multipart on extraction speed, peak memory and output integrity.">
+<title>Blood vs Python | Multipart upload benchmark</title>
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom
+ * paper: #faf9f6 · accent: #b3202b · display: system · body: system
+ * nav: masthead · signature: upload receipt with paired replay measurements · states: recorded, upload, replay, success, failure
+ * axes: warm white/system/blood red · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H4 E4 S4 R5 V4 · weakest: E, keep wire speed beside upload progress and parser measurements on a separate axis */
+/* Hallmark · waive 39b · .drop is the file drop zone · users can drag a file anywhere inside this upload target */
+:root {
+  --paper:#faf9f6; --plate:#f0eee8; --ink:#231f1d; --muted:#605b55; --rule:#ccc7be;
+  --accent:#b3202b; --deep:#921623; --light:#fffefa; --graphite:#514c48; --rail:#e8e5de;
+  --type:system-ui,sans-serif; --mono:ui-monospace,monospace;
+}
+* {box-sizing:border-box}
+html, body {overflow-x:clip}
+body {margin:0 auto; padding:0 5%; max-width:1280px; color:var(--ink); background:var(--paper);
+  font:16px/1.5 var(--type); font-variant-numeric:tabular-nums}
+h1,h2,h3,p {margin:0; min-width:0; overflow-wrap:break-word}
+h1,h2 {text-wrap:balance}
+h1 {font-size:60px; line-height:1.06; letter-spacing:-.05em; font-weight:600}
+h2 {font-size:24px; letter-spacing:-.035em; font-weight:600}
+h3 {font-size:17px; font-weight:600}
+header,.brand,.line,.actions {display:flex; align-items:center; justify-content:space-between; gap:12px}
+header {padding:20px 0; border-bottom:1px solid var(--rule)}
+.brand {font-size:20px; font-weight:650; letter-spacing:-.035em; gap:8px}
+.brand svg {color:var(--accent)}
+a {color:inherit; padding:12px 0; text-underline-offset:4px; font-size:14px}
+a:hover {color:var(--deep)}
+.intro {padding:40px 0 32px}
+.intro p {margin-top:12px; color:var(--muted); font-size:19px}
+.instrument {display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); border-block:1px solid var(--ink)}
+.input {background:var(--plate); padding:32px}
+.input p {margin-top:12px}
+button,select {font:inherit; font-size:15px; color:inherit; cursor:pointer; min-height:44px; border:1px solid var(--muted);
+  border-radius:5px; background:var(--light); padding:8px 12px}
+button {font-weight:600}
+button:hover,select:hover {border-color:var(--ink)}
+button:active {background:var(--rail)}
+button:disabled,select:disabled,.actions button:disabled {background:var(--rail); color:var(--muted); border-color:var(--rule); cursor:wait}
+:focus-visible {outline:3px solid var(--accent); outline-offset:4px}
+.drop {display:grid; justify-items:center; gap:4px; width:100%; margin:20px 0 16px; padding:24px 8px;
+  border:1px dashed var(--muted); border-radius:5px; background:var(--paper); font-size:17px}
+.drop svg {margin-bottom:8px}
+.drop small {font-size:14px; font-weight:400}
+.drop:hover,.drop.over {color:var(--accent); border-color:var(--accent); background:var(--light)}
+.actions {gap:8px}
+.actions button {flex:1; background:var(--accent); color:var(--light); border-color:var(--accent)}
+.actions button:hover {background:var(--deep)}
+.actions button:active {background:var(--ink)}
+small,.note,#state {font-size:14px; color:var(--muted)}
+#state {min-height:42px; overflow-wrap:anywhere}
+#state.error {color:var(--deep)}
+progress {display:block; width:100%; margin-top:20px; height:8px; accent-color:var(--accent)}
+.results {padding:32px 0 28px 40px; min-width:0}
+#which {max-width:100%; min-width:0}
+.line {flex-wrap:wrap}
+figure {margin:20px 0 0}
+figcaption {display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:8px}
+.row {display:grid; grid-template-columns:58px 1fr 100px; gap:12px; align-items:center; font-size:15px; margin:4px 0}
+.rail {height:18px; background:var(--rail)}
+.bar {height:100%; background:var(--accent); transform-origin:left}
+.row:last-child .bar {background:var(--graphite)}
+.value {text-align:right; font-weight:600}
+#selection {overflow-wrap:anywhere; margin-top:4px}
+details {margin-top:24px; border-top:1px solid var(--rule); padding-top:12px; font-size:14px}
+summary {cursor:pointer; padding:8px 0; min-height:40px}
+summary:hover {color:var(--deep)}
+code {font:13px/1.5 var(--mono); overflow-wrap:anywhere}
+#method {display:grid; grid-template-columns:1fr 1fr; gap:52px; margin:36px 0 60px}
+#method p {margin-top:8px; color:var(--muted); max-width:60ch}
+@media(max-width:850px) {
+  body {max-width:710px}
+  h1 {font-size:44px}
+  .instrument,#method {grid-template-columns:minmax(0,1fr)}
+  .results {padding:24px 0}
+  .input {padding:20px}
+  #method {gap:24px}
+}
+@media(max-width:520px) {
+  h1 {font-size:36px}
+  h2 {font-size:21px}
+  .brand {font-size:17px}
+  .intro {padding:24px 0}
+  .intro p {font-size:17px}
+  .row {grid-template-columns:51px 1fr 84px; gap:8px; font-size:14px}
+  .input {padding:16px}
+  .actions {flex-wrap:wrap}
+  .actions button {white-space:nowrap}
+  .actions select {flex:auto}
+  select {font-size:16px}
+}
+</style>
+<header>
+  <div class="brand">
+    <svg width="26" height="30" viewBox="0 0 26 30" fill="currentColor" aria-hidden="true">
+      <path d="M13 0 23 13Q26 17 25 21H1Q0 17 3 13ZM2 23H24Q21 30 13 30T2 23"/>
+    </svg>
+    Blood Multipart
+  </div>
+  <a href="#method">How it works</a>
+</header>
+<main>
+  <div class="intro">
+    <h1>One file, two parsers.</h1>
+    <p>Compare how quickly Blood and Python extract the same file from a browser upload.</p>
+  </div>
+  <noscript>Enable JavaScript to upload a file or view the recorded measurements.</noscript>
+  <div class="instrument">
+    <section class="input">
+      <h2>Run a comparison</h2>
+      <input type="file" hidden id="file">
+      <button class="drop" id="drop">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M18 24V5M9 14l9-9 9 9M4 22v8h28v-8"/>
+        </svg>
+        Choose a file or drop it here
+        <small>One file up to 128 MiB</small>
+      </button>
+      <div class="actions">
+        <select id="size" aria-label="Generated file size">
+          <option value="1">1 MiB</option>
+          <option value="16" selected>16 MiB</option>
+          <option value="64">64 MiB</option>
+          <option value="128">128 MiB</option>
+        </select>
+        <button id="example">Run example</button>
+      </div>
+      <p class="note">Choosing a file uploads it to this server immediately. Use the example to keep private files off the server.</p>
+      <progress id="progress" hidden aria-label="Upload progress" max="1" value="0" style="display:none"></progress>
+      <p id="state" role="status">Ready to upload.</p>
+    </section>
+    <section class="results" aria-label="Comparison results">
+      <div class="line">
+        <h2>Replay results</h2>
+        <select id="which" aria-label="Select a comparison"></select>
+      </div>
+      <p id="selection" class="note"></p>
+      <div id="charts"></div>
+      <details>
+        <summary id="match">Output verification</summary>
+        <p>SHA-256 of the extracted file</p>
+        <code id="digest"></code>
+        <p id="timing"></p>
+      </details>
+    </section>
+  </div>
+  <section id="method">
+    <div>
+      <h2>What does the parser do?</h2>
+      <p>A browser wraps file bytes in form headers and boundary markers. A multipart parser removes that wrapping so an app can save the original file as chunks arrive, even when a marker spans two chunks.</p>
+    </div>
+    <div>
+      <h2>What do the bars measure?</h2>
+      <p>Both commands read the same request in 64 KiB chunks. Throughput divides file size by median elapsed time, including process startup. Peak memory shows the highest resident set size (RSS) for each parser process.</p>
+      <p>Recorded samples use five alternating pairs. Live uploads use three. Network transfer and verification are separate. Results depend on the host and input. Python uses python-multipart 0.0.37.</p>
+    </div>
+  </section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const MiB = 1024 ** 2;
+const format = (value, digits = 2) => value > 0 && value < .01 ? "<0.01" : value.toLocaleString("en-US", {maximumFractionDigits: digits});
+const sizeLabel = n => n < MiB ? format(n) + " bytes" : format(n / MiB) + " MiB";
+const drop = byId("drop"), picker = byId("file"), example = byId("example"), size = byId("size");
+const state = byId("state"), progress = byId("progress"), which = byId("which");
+
+// Recorded by bench.py. Keep these separate from ephemeral uploads in this tab.
+const runs = [
+  {bytes:64*MiB, sha256:"c7fa9f9f838325998c41130030a21d13cc198b993af25ca772445b1289c4e83e",
+   blood:{ms:22.25,rssKiB:2116}, python:{ms:115.98,rssKiB:13632}, verified:true},
+  {bytes:MiB, sha256:"00a9d2f7e11d68674c988e3d6d13db7a9fbb5e3ffe229049bb98d0c8de2887e0",
+   blood:{ms:2.36,rssKiB:2116}, python:{ms:56.55,rssKiB:13776}, verified:true}
+];
+
+function chart(title, hint, unit, values) {
+  const figure = document.createElement("figure");
+  // Only constant markup goes through innerHTML. File names and values use textContent.
+  figure.innerHTML = "<figcaption><h3></h3><small></small></figcaption>";
+  figure.querySelector("h3").textContent = title + " (" + unit + ")";
+  figure.querySelector("small").textContent = hint;
+  const max = Math.max(...values);
+  values.forEach((value, i) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = '<span></span><div class="rail"><div class="bar"></div></div><span class="value"></span>';
+    row.firstChild.textContent = ["Blood", "Python"][i];
+    row.lastChild.textContent = format(value);
+    row.querySelector(".bar").style.transform = "scaleX(" + (max ? value / max : 0) + ")";
+    figure.append(row);
+  });
+  return figure;
+}
+
+function show() {
+  const run = runs[which.selectedIndex];
+  const pair = [run.blood, run.python];
+  byId("selection").textContent = run.file ? run.file + " / " + format(run.wire) + " MiB/s upload" :
+    "Binary fixture with a near-boundary every 64 KiB";
+  byId("charts").replaceChildren(
+    chart("Throughput", "Higher is faster", "MiB/s", pair.map(p => run.bytes / MiB * 1000 / p.ms)),
+    chart("Peak memory", "Lower uses less", "MiB", pair.map(p => p.rssKiB / 1024))
+  );
+  byId("match").textContent = run.verified ? "Both outputs match the original file" :
+    "Both outputs match the file received by the server";
+  byId("digest").textContent = run.sha256;
+  byId("timing").textContent = "Median time for Blood was " + format(run.blood.ms, 3) +
+    " ms and for Python was " + format(run.python.ms, 3) + " ms.";
+}
+runs.forEach(r => which.add(new Option("Recorded " + sizeLabel(r.bytes))));
+which.onchange = show;
+show();
+
+function busy(active) {
+  for (const control of [drop, picker, example, size]) control.disabled = active;
+  progress.hidden = !active;
+  progress.style.display = active ? "block" : "none";
+}
+
+// Read the source independently on secure origins. The server compares both outputs.
+async function digest(file) {
+  if (!globalThis.crypto?.subtle) return null;
+  const bytes = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("");
+}
+
+async function upload(files) {
+  if (drop.disabled) return;
+  const [file] = files;
+  state.className = "";
+  try {
+    if (files.length !== 1 || file.size > 128*MiB) throw Error("Choose a single file up to 128 MiB.");
+    busy(true);
+    progress.value = 0;
+    state.textContent = "Checking the original file…";
+    const hash = await digest(file);
+    const request = new XMLHttpRequest();
+    const body = new FormData();
+    body.append("file", file);
+    request.open("POST", "/upload");
+    request.responseType = "json";
+    request.timeout = 180000;
+    let wire;
+    const start = performance.now();
+    function rate(bytes) {
+      return bytes / MiB * 1000 / Math.max(performance.now() - start, .01);
+    }
+    state.textContent = "Uploading " + file.name;
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) progress.value = event.loaded / event.total;
+      state.textContent = "Uploading " + format(progress.value * 100, 0) + "% at " + format(rate(event.loaded)) + " MiB/s";
+    };
+    request.upload.onload = event => {
+      wire = rate(event.loaded);
+      progress.value = 1;
+      state.textContent = "Uploaded at " + format(wire) + " MiB/s. Replaying both parsers…";
+    };
+    await new Promise((resolve, reject) => {
+      request.onload = resolve;
+      request.onerror = () => reject(Error("Upload failed. Check the server and try again."));
+      request.ontimeout = () => reject(Error("Upload timed out. Try a smaller file."));
+      request.send(body);
+    });
+    const data = request.response;
+    if (request.status !== 200 || !data) throw Error(data?.error || "Comparison failed. Check the server and retry.");
+    if (data.bytes !== file.size || !/^[a-f0-9]{64}$/.test(data.sha256) || (hash && hash !== data.sha256))
+      throw Error("The extracted file could not be verified. No result added.");
+    for (const parser of [data.blood,data.python]) {
+      if (![parser?.ms, parser?.rssKiB].every(v => Number.isFinite(v) && v > 0))
+        throw Error("The server returned incomplete measurements. Try again.");
+    }
+    runs.unshift({...data, file:file.name, wire, verified:!!hash});
+    which.add(new Option("Run " + (runs.length - 2) + " / " + sizeLabel(file.size)), 0);
+    which.selectedIndex = 0;
+    show();
+    state.textContent = "Run " + (runs.length - 2) + " complete. Upload averaged " + format(wire) + " MiB/s.";
+  } catch (error) {
+    state.className = "error";
+    state.textContent = error.message;
+  } finally {
+    busy(false);
+  }
+}
+
+drop.onclick = () => picker.click();
+picker.onchange = () => { if (picker.files.length) upload(picker.files); picker.value = ""; };
+drop.ondragover = event => { event.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.classList.remove("over");
+  upload(event.dataTransfer.files);
+};
+example.onclick = () => {
+  const block = Uint8Array.from({length:65536}, (_, i) => i % 256);
+  const chunks = Array(Number(size.value) * MiB / block.length).fill(block);
+  upload([new File(chunks, "example.bin", {type:"application/octet-stream"})]);
+};
+</script>
+</html>

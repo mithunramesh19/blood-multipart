@@ -1,0 +1,7 @@
+services:
+  demo:
+    build: .
+    platform: linux/amd64
+    command: ["python", "server.py"]
+    ports:
+      - "127.0.0.1:3000:3000"
