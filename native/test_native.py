@@ -22,6 +22,30 @@ class NativeTests(unittest.TestCase):
                     expected = "accept" if status == "accept" else "reject"
                     self.assertEqual(actual, (expected, events))
 
+    def test_many_parts_cross_batch_limit_and_incomplete_tail(self):
+        trace = []
+        parser = MultipartParser(b"b", {
+            "on_part_begin": lambda: trace.append(bytearray()),
+            "on_part_data": lambda buf, a, b: trace[-1].extend(buf[a:b]),
+            "on_end": lambda: trace.append(None),
+        })
+        parts = [str(i).encode() for i in range(100)]
+        body = b"".join(b"--b\r\nX: y\r\n\r\n" + part + b"\r\n" for part in parts)
+        with patch.object(_lib, "mp_batch", wraps=_lib.mp_batch) as calls:
+            parser.write(body + b"--b-")
+            self.assertLess(calls.call_count, len(parts))
+        parser.write(b"-")
+        parser.finalize()
+        self.assertEqual(trace, parts + [None])
+
+    def test_callback_failure_before_later_invalid_event(self):
+        def abort():
+            raise LookupError("stop")
+        parser = MultipartParser(b"b", {"on_part_begin": abort})
+        with self.assertRaisesRegex(LookupError, "stop"):
+            parser.write(b"--b\r\ninvalid header\r\n")
+        self.assertEqual(_lib.mp_close(parser._id), 0)
+
     def test_interleaved(self):
         trace = []
         first = MultipartParser(b"a", {"on_headers_finished": lambda: trace.append("headers")})

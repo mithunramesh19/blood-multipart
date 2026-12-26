@@ -18,9 +18,9 @@ pub fn close(id: u64) -> u64 {
 
 // No borrowed bytes escape this call. Return the parser to its slot
 // before Python invokes any user callback, including ones that raise.
-@export("mp_step")
-pub fn step(id: u64, data: [u8], start: u64, mut offsets: [u64]) -> u64 {
-    if start > data.len || offsets.len != 3 { return 0 }
+@export("mp_batch")
+pub fn batch(id: u64, data: [u8], start: u64, mut offsets: [u64]) -> u64 {
+    if start >= data.len || offsets.len < 4 { return 0 }
     let key = std.hot.box_key<multipart.Parser>()
     let ticket = match std.hot.try_box_ticket<multipart.Parser>(id, key) {
         .Claimed(t) => move t,
@@ -28,21 +28,32 @@ pub fn step(id: u64, data: [u8], start: u64, mut offsets: [u64]) -> u64 {
         .Invalid => return 0,
     }
     let (lease, p) = std.hot.box_open(move ticket)
-    let event = p.step(data[start..])
-    offsets[0] = p.used
-    offsets[1] = p.colon
-    offsets[2] = p.value_start
-    std.hot.box_restore(move lease, move p)
-    match event {
-        .More => 1,
-        .Skip => 2,
-        .Begin => 3,
-        .Header => 4,
-        .HeadersDone => 5,
-        .Data => 6,
-        .Next => 7,
-        .Close => 8,
-        .Empty => 9,
-        .Invalid => 10,
+    // Four words per event: kind, absolute end, relative colon and value.
+    let at = start
+    let i: u64 = 0
+    while at < data.len && i + 4 <= offsets.len {
+        let event = p.step(data[at..])
+        offsets[i] = match event {
+            .More => 1,
+            .Skip => 2,
+            .Begin => 3,
+            .Header => 4,
+            .HeadersDone => 5,
+            .Data => 6,
+            .Next => 7,
+            .Close => 8,
+            .Empty => 9,
+            .Invalid => 10,
+        }
+        at += p.used
+        offsets[i + 1] = at
+        if event is .Header {
+            offsets[i + 2] = p.colon
+            offsets[i + 3] = p.value_start
+        }
+        i += 4
+        if event is .More || event is .Invalid { break }
     }
+    std.hot.box_restore(move lease, move p)
+    i
 }
