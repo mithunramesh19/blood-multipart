@@ -25,6 +25,8 @@ class ReuseTests(unittest.TestCase):
     def test_failure_rolls_back_text_and_index(self):
         with closing(Reusable(split)) as index:
             index.refresh(["alpha", "beta"])
+            with self.assertRaises(TypeError):
+                index.refresh([None])
             with self.assertRaises(UnicodeEncodeError):
                 index.refresh(["new", "bad\ud800"])
             self.assertEqual(index.refresh(["alpha", "beta"]), 0)

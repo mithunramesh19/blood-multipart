@@ -22,6 +22,8 @@ class Reusable:
     def refresh(self, docs):
         """Replace changed volumes atomically. Identity is the volume position."""
         docs = tuple(docs)
+        if any(not isinstance(text, str) for text in docs):
+            raise TypeError("Expected decoded strings")
         changed = 0
         with self.db:
             for i, (old, new) in enumerate(zip_longest(self.docs, docs)):

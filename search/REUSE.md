@@ -16,7 +16,7 @@ python -m search.reuse > /tmp/reuse.jsonl
 
 Each trial takes two new, already decoded strings from the same 48
 articles. Prefix the first zero, one or two volumes with a marker to
-change offsets. A rebuild uses [Ranking](ranking.py). A refresh starts
+change offsets and suppress the first heading match. A rebuild uses [Ranking](ranking.py). A refresh starts
 with an untimed original index, compares full texts by position, then
 deletes and replaces all passages of changed volumes in one transaction.
 Source-ordered row IDs keep BM25 ties stable. Both use 128 words with
