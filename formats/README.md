@@ -1,5 +1,7 @@
 # Does the upload path behave differently across files?
 
+[Follow the storage experiment](STAGES.md) to see what changed when we kept file bytes fixed and varied the spool threshold.
+
 ## 1 · Start with the same bytes
 
 A multipart parser finds boundaries and separates the file from the caption.
