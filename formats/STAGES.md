@@ -95,3 +95,34 @@ ten independent process restarts. Only the large files have two thresholds.
 Expect 480 timed responses per run. The report checks order, size, SHA-256 against
 the HTTP input, actual rollover and timing arithmetic. The live test exercises
 both storage paths. Run `python -m formats.stages` to replot the saved data.
+
+## Eight concurrent uploads in a fresh process
+
+After [building the native library](../native/README.md), install
+`python -m pip install -r framework/requirements.txt` on Linux and run
+`sh formats/burst.sh > /tmp/burst.jsonl` from the repository root.
+Expect 16 rows, 128 verified responses. Run
+`python -m unittest formats.test_burst` for the exact boundary and one byte over.
+A missing rollover or unclosed file fails the run.
+
+[Raw observations](burst.jsonl) on shared x86-64 Linux, CPython 3.12.14,
+Blood 0.0.23. Each cell gives both passes in run order, reversing threshold
+order on pass two. Each burst sends eight identical 2 MiB files.
+
+| Parser | Spool limit | Burst ms | Process peak MiB |
+| --- | ---: | ---: | ---: |
+| Python | 1 MiB | 162 / 134 | 54 / 56 |
+| Python | 4 MiB | 121 / 63 | 66 / 66 |
+| Blood | 1 MiB | 240 / 126 | 54 / 55 |
+| Blood | 4 MiB | 41 / 49 | 67 / 66 |
+
+Keeping all eight files in memory saved time in each pair and cost about
+10–12 MiB of peak RSS. The 256 KiB control never rolled and still varied
+from 10 to 30 ms. Two cold passes cannot rank parsers or set a safe default.
+
+Each new interpreter caps virtual address space at 1 GiB before creating
+fixtures. RSS includes imports, shared client chunks and server allocations.
+The timer covers concurrent ASGI sends through response completion including
+hashing and cleanup. Each stream yields control before each 64 KiB chunk.
+There are no sockets, warmups or external clients. Keep the default until
+a representative workload justifies its memory cost.
