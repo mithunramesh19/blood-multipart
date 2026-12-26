@@ -36,15 +36,22 @@ class IngestionTests(unittest.IsolatedAsyncioTestCase):
             await ingest(chunks(), lambda text: asyncio.sleep(0))
 
     async def test_cancelled_consumer_stops_input(self):
+        closed = asyncio.Event()
+
         async def chunks():
-            yield envelope("one", "two")[0]
-            self.fail("Read past cancellation")
+            try:
+                yield envelope("one", "two")[0]
+                self.fail("Read past cancellation")
+            finally:
+                closed.set()
 
         async def cancel(text):
             raise asyncio.CancelledError
 
+        source = chunks()
         with self.assertRaises(asyncio.CancelledError):
-            await ingest(chunks(), cancel)
+            await ingest(source, cancel)
+        self.assertTrue(closed.is_set())
 
     async def test_budget_rejects_oversize_input(self):
         async def chunks():
@@ -52,3 +59,15 @@ class IngestionTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaisesRegex(ValueError, "budget"):
             await ingest(chunks(), self.fail)
+
+    async def test_both_parts_in_one_read(self):
+        async def chunks():
+            yield b"".join(envelope("one", "two"))
+
+        texts = []
+
+        async def consume(text):
+            texts.append(text)
+
+        await ingest(chunks(), consume)
+        self.assertEqual(texts, ["one", "two"])

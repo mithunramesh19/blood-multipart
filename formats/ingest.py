@@ -1,5 +1,6 @@
 """Offline experiment with two known parts in order, Markdown then JSON."""
 import asyncio
+from contextlib import aclosing
 import json
 from time import perf_counter
 
@@ -47,16 +48,17 @@ async def ingest(chunks, consume):
     })
     try:
         processed = 0
-        async for chunk in chunks:
-            total += len(chunk)
-            if total > 3 * 1024**2:
-                raise ValueError("Request exceeds demo budget")
-            parser.write(chunk)
-            for payload in ready:
-                text = payload.decode() if processed == 0 else json.loads(payload)["text"]
-                await consume(text)
-                processed += 1
-            ready.clear()
+        async with aclosing(chunks):
+            async for chunk in chunks:
+                total += len(chunk)
+                if total > 3 * 1024**2:
+                    raise ValueError("Request exceeds demo budget")
+                parser.write(chunk)
+                for payload in ready:
+                    text = payload.decode() if processed == 0 else json.loads(payload)["text"]
+                    await consume(text)
+                    processed += 1
+                ready.clear()
         parser.finalize()
         if not ended or count != 2:
             raise ValueError("Incomplete document batch")
