@@ -1,5 +1,7 @@
 # When is one passage enough?
 
+![Correct citations and mean reader time by passage policy](adaptive.png)
+
 [PR #32](ANSWERS.md#what-do-two-more-passages-buy) found that reading
 three passages gained seven answers and lost two against reading one.
 Can retrieval scores identify cases where we can skip two model calls?
