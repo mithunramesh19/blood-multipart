@@ -1,0 +1,6 @@
+Package {
+    name: "splitter"
+    caps: []
+    deps: []
+    ffi: Ffi { symbols: ["split_words"] }
+}

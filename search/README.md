@@ -121,3 +121,5 @@ word scanner a better optimization candidate than the index append.
 [Compare overlap and heading boundaries on held-out articles](HELDOUT.md).
 
 [Time the first correct cited answer](ANSWERS.md).
+
+[Cross both multipart parsers with both passage splitters](SPLITTER.md).

@@ -45,6 +45,10 @@ This strict check can reject a reasonable paraphrase or different mention.
 
 ## Parser-only comparison
 
+These saved numbers used the original bridge. To reproduce that version,
+use commit `820894f` in a separate worktree and run `sh native/build.sh`
+there. Later commits replace the native ABI with batched events.
+
 [Raw attempts](answers.jsonl) on shared x86-64 Linux and CPython 3.12.14.
 Both parsers returned identical citations for every question. Fifteen
 of 24 questions were exactly correct in both passes. Nine missed.
