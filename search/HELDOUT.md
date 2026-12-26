@@ -45,3 +45,27 @@ are outside the timer.
 resets**. It placed an annotated answer in the first three passages for
 84/96 questions and first for 70/96. Use this setting for the answer timer
 even if a different configuration wins on the held-out questions.
+
+## Held-out results
+
+The [locked decision](https://github.com/mithunramesh19/blood-multipart/commit/4bfeccc)
+preceded the [test run](test.jsonl). Each cell counts questions with a
+complete annotated span at rank one / within three results out of 96.
+
+| Split | Passages | BM25 | Vector | Fusion |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed | 1984 | 63 / 79 | 36 / 61 | 52 / 76 |
+| Overlap | 2645 | 70 / 81 | 44 / 63 | 59 / 77 |
+| Heading | 2007 | 63 / 75 | 36 / 61 | 53 / 79 |
+| Both | 2650 | 70 / 84 | 43 / 58 | 61 / 77 |
+
+The combined BM25 setting recovered five more questions than the fixed
+control at the cost of 666 extra passages. Heading resets alone lost
+four. Vector retrieval lost three with the combined splitter. Rerun on
+the target corpus before paying that cost. An answer span may be present
+without enough surrounding text for the reader to choose correctly.
+
+```sh
+python -m search.ranking dev > /tmp/dev.jsonl
+python -m search.ranking test > /tmp/test.jsonl
+```
