@@ -4,7 +4,7 @@
 
 [PR #32](ANSWERS.md#what-do-two-more-passages-buy) found that reading
 three passages gained seven answers and lost two against reading one.
-Can retrieval scores identify cases where we can skip two model calls?
+Can retrieval scores identify cases where we can skip two passages?
 
 ```mermaid
 flowchart LR
@@ -26,9 +26,10 @@ An exact tie at the threshold keeps all three.
 
 Follow [reader setup](ANSWERS.md) including the bridge, SQuAD data and
 pinned reader. From the repository root, replay the [saved attempts](adaptive.jsonl)
-or rerun all 576 inferences on one ONNX thread.
+or rerun all 576 reader attempts on one ONNX thread.
 
 ```sh
+sh native/build.sh
 python -m unittest search.test_adaptive
 python -m search.adaptive --report < search/adaptive.jsonl
 python -m search.adaptive > /tmp/adaptive.jsonl
