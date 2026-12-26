@@ -34,3 +34,4 @@ python -m search.adaptive --report < search/adaptive.jsonl
 # Fail on incorrect bytes or buffering, never on a noisy speed ratio.
 sh native/boundaries.sh | python -m native.boundary.report
 sh native/boundaries.sh --prefix | python -m native.boundary.report --prefix
+sh ci/compiler.sh
