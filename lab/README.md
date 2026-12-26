@@ -39,6 +39,7 @@ The individual guides include full benchmark commands and raw results.
 | [SQL publication](../search/PUBLISH.md) | The bridge supplies completion events. Database transactions prevent partial reads. Blood lost all four large-body timings. |
 | [Read grouping](../service/COALESCE.md) | Both parsers benefited. The larger improvement came from grouping at the application boundary. |
 | [Interruptions](../service/DISCONNECT.md) | The Gradio integration must clean up files with either parser. Blood alone cannot do it. |
+| [Loopback HTTP](../service/LOOPBACK.md) | Blood sees application reads after Uvicorn decodes HTTP. The 32-file case favored Blood more often than one file. |
 
 These are separate experiments. The Gradio upload handler does not call the
 database experiment. The TCP driver does not invoke Gradio. Each clock ends
