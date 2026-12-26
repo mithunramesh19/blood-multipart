@@ -57,3 +57,8 @@ not cover concurrent writes, filesystem errors, process termination or
 disconnects after parsing. The cleanup depends on a private Gradio list.
 Keep it in the test process until those cases and version changes are
 covered. The installed package and the underlying parsers are unchanged.
+
+A second test runs two Gradio handlers concurrently in one temporary
+directory with two files each. Both pause awaiting input. Cancelling each
+task in turn leaves four, then two, then zero files and closes every owned
+handle. This check targets the handlers directly, outside the HTTP route.
