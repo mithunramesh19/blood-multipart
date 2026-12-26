@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 312" font-family="DejaVu Sans, sans-serif" fill="#242626" role="img" aria-label="The two test files bracket the one MiB spool threshold. Each has 204 additional multipart bytes.">
+<rect width="880" height="312" fill="#faf7ef"/>
+<text x="34" y="38" font-size="14" fill="#99233c" font-weight="bold">11   /   INPUT CHECK</text>
+<text x="34" y="80" font-size="30" font-weight="bold">When does a file leave memory?</text>
+<path d="M505 118V244" stroke="#626059" stroke-dasharray="5 4"/>
+<text x="505" y="111" font-size="14" text-anchor="middle">1 MiB spool threshold</text>
+<g font-size="18"><text x="34" y="160">256 KiB</text><text x="34" y="222">2 MiB</text>
+<rect x="188" y="135" width="79.25" height="35" fill="#147466"/>
+<rect x="188" y="197" width="634" height="35" fill="#99233c"/>
+<text x="282" y="159">Stays in memory</text><text x="535" y="221" fill="white">Rolls over to a temporary file</text></g>
+<path d="M34 255H846" stroke="#c9c2b7"/>
+<text x="34" y="287" font-size="16">Both bodies add 204 bytes for the caption, part headers and delimiters.</text>
+</svg>
