@@ -119,3 +119,5 @@ word scanner a better optimization candidate than the index append.
 [Check retrieval against repository documentation](QUALITY.md).
 
 [Compare overlap and heading boundaries on held-out articles](HELDOUT.md).
+
+[Time the first correct cited answer](ANSWERS.md).
