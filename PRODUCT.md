@@ -9,8 +9,9 @@ service.
 This is a product goal. Today the [Blood core](pkg/multipart/) works with a
 CLI and a benchmark worker. Python supplies the reference parser and test
 harness. The [Python prototype](native/README.md) calls Blood directly on Linux.
-There is no Node.js binding, published package or measured
-FastAPI speedup yet.
+The [FastAPI comparison](framework/README.md) measures a pinned integration.
+There is no Node.js binding, published package or general
+FastAPI speedup guarantee.
 
 ## What success looks like
 
@@ -59,7 +60,7 @@ backpressure, total byte and part limits, safe filenames, storage and cleanup.
    UploadFile against an adapter on the same server. Compare the same file count,
    validation, spooling threshold, storage, cleanup and concurrency. Record first
    completed part, event-loop delay, CPU, p99 and errors. Include files just
-   below and above the spool threshold. No FastAPI gain is established yet.
+   below and above the spool threshold. Separate this benchmark from any claim about other applications.
 3. **Review the binding after integration tests.** A Blood native binding keeps one
    implementation but must prove ownership, lifetime and error handling across
    Python. A Rust parser is a useful independent baseline, at the cost of another
