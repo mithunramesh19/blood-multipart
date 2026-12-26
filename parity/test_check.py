@@ -1,4 +1,8 @@
-"""Guard against false positives in the parity harness."""
+"""Check how the parity harness decides whether two parses agree.
+
+The binary fixture runs through python-multipart. The comparison tests
+simulate Blood's output and exit code, so this suite needs no Blood binary.
+"""
 
 import subprocess
 import unittest
@@ -9,28 +13,38 @@ from check import cases, compare, normalize, reference
 
 class ParityTest(unittest.TestCase):
     def test_only_chunk_segmentation_is_ignored(self):
+        """Reads can split data anywhere, but a part ending must separate it."""
         self.assertEqual(normalize([b"D 00", b"D ff"]), [b"D 00ff"])
+        # The byte 0x45 spells "E" in ASCII. It must stay data inside a file.
         self.assertNotEqual(normalize([b"D 45"]), normalize([b"E"]))
         self.assertNotEqual(normalize([b"D 00", b"E", b"D ff"]), [b"D 00ff"])
 
     def test_generated_binary_round_trip(self):
+        """One-byte reads must preserve even bytes that resemble a delimiter."""
         _, boundary, body = next(case for case in cases() if case[0] == "binary")
         status, events = reference(boundary, body, 1)
         self.assertEqual(status, "accept")
+        # Strip only the framing so false delimiters remain in the expected bytes.
         payload = body.split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n--cut--\r\n")
+        # This fixture emits a part start and one header before the data.
         self.assertEqual(events[2], b"D " + payload.hex().encode())
 
     @patch("check.subprocess.run")
     def test_rejection_requires_specific_exit_and_no_completion(self, run):
+        """An unfinished upload requires exit 1 without a completion event (F)."""
+        # Success, a crash, and rejection after reporting completion all fail.
         for code, output in [(0, b""), (-11, b""), (1, b"F\n")]:
             run.return_value = subprocess.CompletedProcess([], code, output)
             self.assertIsNotNone(compare("mock", "x", b"", 1, "unfinished", []))
+        # The parser may start a part (P) before it discovers the truncation.
         run.return_value = subprocess.CompletedProcess([], 1, b"P\n")
         self.assertIsNone(compare("mock", "x", b"", 1, "unfinished", []))
 
     @patch("check.subprocess.run")
     def test_corruption_and_missing_end_are_detected(self, run):
+        """Even with exit 0, the payload must match and the message must finish."""
         expected = [b"P", b"D 00ff", b"E", b"F"]
+        # Change one byte, then omit F while keeping the part ending (E).
         for output in [b"P\nD 00fe\nE\nF\n", b"P\nD 00ff\nE\n"]:
             run.return_value = subprocess.CompletedProcess([], 0, output)
             self.assertIsNotNone(compare("mock", "x", b"", 1, "accept", expected))
