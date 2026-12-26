@@ -43,10 +43,23 @@ python3 -m unittest discover -s parity
 python3 parity/check.py --oracle-only
 ```
 
-The four unit tests check the comparison code. The `--oracle-only` command
+The five tests check the comparison code and sample uploads. One reads a
+text field and a file one byte at a time and checks that each keeps its own
+headers and contents. The `--oracle-only` command
 checks whether Python gives the same result for all five read sizes.
 With 47 samples, expect **235/235 checks passed**. The three messages about
 unfinished uploads are expected. These commands don't run Blood.
+
+## What runs on GitHub
+
+GitHub Actions runs two checks on pull requests and pushes to `main`.
+The first runs the Python commands above. The second builds the Blood reader
+and compares it with Python on all 235 combinations of sample and read size.
+
+The reader currently lives on a separate branch. The [workflow](../.github/workflows/parity.yml)
+uses [a fixed version of the reader](https://github.com/mithunramesh19/blood-multipart/tree/a61b2d5082a55aecbf9288c2edd53d14f04e532e)
+and Blood 0.0.23. Changes to that branch won't affect these results until
+we update the workflow.
 
 ## Compare Blood with Python
 

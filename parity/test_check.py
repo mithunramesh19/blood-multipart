@@ -1,6 +1,6 @@
 """Check how the parity harness decides whether two parses agree.
 
-The binary fixture runs through python-multipart. The comparison tests
+The upload samples run through python-multipart. The comparison tests
 simulate Blood's output and exit code, so this suite needs no Blood binary.
 """
 
@@ -28,6 +28,31 @@ class ParityTest(unittest.TestCase):
         payload = body.split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n--cut--\r\n")
         # This fixture emits a part start and one header before the data.
         self.assertEqual(events[2], b"D " + payload.hex().encode())
+
+    def test_field_and_file_stay_separate(self):
+        """A file following a text field must keep its own headers and contents."""
+        _, boundary, body = next(
+            case for case in cases() if case[0] == "single_field_single_file"
+        )
+        # One-byte reads split every boundary, including the one between parts.
+        status, events = reference(boundary, body, 1)
+        self.assertEqual(status, "accept")
+
+        def header(name, value):
+            return f"H {name.hex()} {value.hex()}".encode()
+
+        self.assertEqual(events, [
+            b"P",
+            header(b"Content-Disposition", b'form-data; name="field"'),
+            b"D " + b"test1".hex().encode(),
+            b"E",
+            b"P",
+            header(b"Content-Disposition", b'form-data; name="file"; filename="file.txt"'),
+            header(b"Content-Type", b"text/plain"),
+            b"D " + b"test2".hex().encode(),
+            b"E",
+            b"F",
+        ])
 
     @patch("check.subprocess.run")
     def test_rejection_requires_specific_exit_and_no_completion(self, run):
