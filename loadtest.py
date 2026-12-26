@@ -23,7 +23,7 @@ CLIENTS = (1, 10, 50, 100)
 WORKERS = 4
 ROUNDS = 3
 MIB = 1 << 20
-FILE_COUNTS = {"one": 1, "sixteen": 16, "medium": 128, "batch": 1024}
+FILE_COUNTS = {"one": 1, "sixteen": 16, "medium": 128, "folder": 500, "batch": 1024}
 PROFILES = (*FILE_COUNTS, "near", "binary", "fields")
 
 
@@ -39,6 +39,8 @@ def fixture(profile, chunk=65536):
             block = b"x" * (MIB // count)
             if profile == "near":
                 block = b"\r\n--upload-demo-X".ljust(4096, b"x") * 256
+            # Spread the remainder across parts so sizes differ by at most one byte.
+            extra = MIB % count
             for i in range(count):
                 if profile != "fields":
                     header = (f'Content-Disposition: form-data; name="files"; filename="part-{i}.txt"\r\n'
@@ -46,9 +48,9 @@ def fixture(profile, chunk=65536):
                 else:
                     header = f'Content-Disposition: form-data; name="f{i}"'
                 body.write(f'--upload-demo\r\n{header}\r\n\r\n'.encode())
-                body.write(block + b"\r\n")
+                body.write(block + (b"x" if i < extra else b"") + b"\r\n")
             body.write(b"--upload-demo--\r\n")
-            digest = hashlib.sha256(block * count).hexdigest()
+            digest = hashlib.sha256(block * count + b"x" * extra).hexdigest()
         else:
             raise ValueError("Unknown workload")
         commands = bench.commands(bench.BOUNDARY)
@@ -151,7 +153,7 @@ def worker_time(workers):
                for p in workers) / 1e9
 
 
-async def trial(engine, pair, request, clients):
+async def trial(engine, pair, request, clients, nodelay=False):
     address, workers = pair
     samples = [memory(workers)]
     stopped = threading.Event()
@@ -164,7 +166,7 @@ async def trial(engine, pair, request, clients):
     before = worker_time(workers)
     cpu = time.process_time()
     try:
-        elapsed, latencies = await traffic(address, request, clients, max(100, 3 * clients))
+        elapsed, latencies = await traffic(address, request, clients, max(100, 3 * clients), nodelay=nodelay)
         cpu = time.process_time() - cpu
         worker_cpu = worker_time(workers) - before
     finally:
@@ -194,8 +196,9 @@ def initial(profile, chunk):
                 blood="0.0.23", multipart="0.0.37", platform=platform.platform())
 
 
-async def run(profile, chunk, publish=lambda state: None, sender="sendfile"):
+async def run(profile, chunk, publish=lambda state: None, sender="sendfile", nodelay=False):
     state = initial(profile, chunk)
+    state["nodelay"] = nodelay
     publish(state)
     request = fixture(profile, chunk)
     state["requestSha256"] = hashlib.sha256(request).hexdigest()
@@ -219,7 +222,7 @@ async def run(profile, chunk, publish=lambda state: None, sender="sendfile"):
                 for name in order:
                     state["active"] = f"{name.title()} / {clients} clients / round {r+1} of {ROUNDS}"
                     publish(state)
-                    result = await trial(name, pools[name], request, clients)
+                    result = await trial(name, pools[name], request, clients, nodelay)
                     state["trials"].append(result)
                     state["progress"] = len(state["trials"]) / (2 * ROUNDS * len(CLIENTS))
                     state["rows"] = [summary(group) for n in CLIENTS for engine in pools
@@ -236,5 +239,6 @@ if __name__ == "__main__":
     parser.add_argument("profile", choices=PROFILES)
     parser.add_argument("--chunk", type=int, choices=[4096, 65536], default=65536)
     parser.add_argument("--sender", choices=["copy", "sendfile"], default="sendfile")
+    parser.add_argument("--nodelay", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(asyncio.run(run(args.profile, args.chunk, sender=args.sender))))
+    print(json.dumps(asyncio.run(run(args.profile, args.chunk, sender=args.sender, nodelay=args.nodelay))))

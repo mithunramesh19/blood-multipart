@@ -23,7 +23,7 @@ class Dashboard(unittest.TestCase):
         return res.status, json.loads(res.read())
 
     def test_invalid_load_cannot_start(self):
-        for config in ([], {}, {"chunk": 4096, "profile": "unknown"},
+        for config in ([], {}, {"chunk": 4096, "profile": "one", "nodelay": "no"}, {"chunk": 4096, "profile": "unknown"},
                        {"chunk": -1, "profile": "fields"}):
             self.assertEqual(self.start(config)[0], 400)
 

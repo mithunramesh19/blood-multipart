@@ -132,6 +132,18 @@ td button:hover {outline:2px solid var(--ink)}
   td button,th {padding:0; font-size:12px; letter-spacing:-.03em}
   th:first-child {width:30%}
 }
+#matrix h2:not(:first-child){margin-top:32px}
+#tail:not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:16px;background:var(--soft);padding:14px;font-size:15px}
+#tail b {display:block;margin-bottom:4px}
+@media(max-width:640px){#tail:not([hidden]){grid-template-columns:1fr}}
+.tcp {display:flex; align-items:center; gap:6px; padding:10px 0}
+.tcp input{width:18px;height:18px;accent-color:var(--blood)}
+#matrix td, #matrix th {font-variant-numeric:tabular-nums}
+#probeTable td{text-align:center; border-bottom:1px solid var(--rule);padding:6px 0}
+#probeTable th {text-align:center}
+#probeTable th:first-child{text-align:left}
+#probeTable tr:nth-child(odd){background:var(--soft)}
+@media(max-width:600px){#probeTable td{font-size:12px}}
 </style>
 <header>
   <div class="brand">
@@ -151,6 +163,11 @@ td button:hover {outline:2px solid var(--ink)}
   <form id="settings">
     <label>Request body
       <select id="profile">
+        <option value="one">1 MiB in one text file</option>
+        <option value="sixteen">1 MiB across 16 files</option>
+        <option value="medium">1 MiB across 128 files</option>
+        <option value="folder">1 MiB across 500 files</option>
+        <option value="near">256 false delimiters in one file</option>
         <option value="binary">1 MiB file with near matches</option>
         <option value="batch">1 MiB across 1,024 small files</option>
         <option value="fields">1 MiB across 1,024 form parts</option>
@@ -168,6 +185,7 @@ td button:hover {outline:2px solid var(--ink)}
       Run test
     </button>
   </form>
+  <label class="tcp"><input type="checkbox" id="nodelay"> Disable sender packet coalescing (TCP_NODELAY) for live tests</label>
   <div class="status">
     <p id="message" role="status">Connecting to the test server…</p>
     <a id="download" href="/load/data" download="blood-load.json">Download JSON</a>
@@ -185,8 +203,19 @@ td button:hover {outline:2px solid var(--ink)}
   <div id="plots"></div>
   <p class="foot">Concurrent clients on each horizontal axis. Select a point to compare all three measurements.</p>
   <p id="target" aria-live="polite">Run both parsers to check the 10× throughput target.</p>
+  <div id="tail" hidden></div>
   <section id="matrix" hidden>
-    <h2>Where does Blood reach 10×?</h2>
+    <h2>Same payload, more files</h2>
+    <p>Each row carries 1 MiB. The first five file counts use identical text. The last pair replaces some text with 256 false delimiters. Each cell shows Blood throughput divided by Python throughput. The 1,024-part stress tests exceed Starlette’s default limit of 1,000 files or fields. These tests use direct HTTP workers.</p>
+    <table aria-label="Controlled throughput ratios">
+      <thead><tr><th>Clients</th><th>1</th><th>10</th><th>50</th><th>100</th></tr></thead>
+      <tbody id="controlled"></tbody>
+    </table>
+    <h2>Can the sender stall an upload?</h2>
+    <p>One client, 64 KiB reads, 1,600 uploads per setting. Turning off coalescing removed the long stalls in both Blood runs. The exact p99 improvement varied. These are recorded loopback tests.</p>
+    <table id="probeTable"><thead><tr><th>Worker</th><th>Sender</th><th>≥40 ms</th><th>p99 ms</th><th>MiB/s</th></tr></thead><tbody id="probe"></tbody></table>
+    <a href="/load/tcp.json" download>Download TCP trials</a> / <a href="/load/tcp-repeat.json" download>Repeat trials</a>
+    <h2>Earlier runs and repeat checks</h2>
     <p>Recorded throughput relative to Python. Dark red marks a result of 10× or more. Select a cell to inspect that run above.</p>
     <table aria-label="Recorded speed ratios by request type, read limit and concurrent clients">
       <thead><tr><th>Clients</th><th>1</th><th>10</th><th>50</th><th>100</th></tr></thead>
@@ -210,6 +239,7 @@ td button:hover {outline:2px solid var(--ink)}
 const el = id => document.getElementById(id);
 const buttons = [...document.querySelectorAll(".controls button")];
 const clients = buttons.map(button => Number(button.textContent));
+const names = {one:"1 file",sixteen:"16 files",medium:"128 files",folder:"500 files",near:"False delimiters",batch:"1,024 files",binary:"Binary file",fields:"Form fields"};
 const engines = ["blood", "python"];
 const metrics = [
   ["rssMiB", "Peak memory", "MiB"],
@@ -312,6 +342,18 @@ function renderCharts() {
     draw(figure.querySelector(".plot"), key);
   }
   const label = selected === 1 ? "1 client" : selected + " clients";
+  const tail = el("tail");
+  tail.hidden = !(blood?.cpuMsPerMiB && python?.cpuMsPerMiB);
+  if (!tail.hidden) {
+    tail.replaceChildren();
+    for (const [key,title] of [["cpuMsPerMiB","Worker CPU per MiB"],["p99ms","99th percentile latency"]]) {
+      const column = document.createElement("div");
+      const heading = document.createElement("b");
+      heading.textContent = title;
+      column.append(heading, "Blood " + format(blood[key]) + " ms / Python " + format(python[key]) + " ms");
+      tail.append(column);
+    }
+  }
   let note = "Waiting for both parsers at " + label + ".";
   if (blood && python) {
     const ratio = blood.mibps / python.mibps;
@@ -325,8 +367,8 @@ function renderCharts() {
 }
 
 function controls() {
-  for (const cell of document.querySelectorAll("#heat button")) cell.disabled = pending || state.running;
-  for (const id of ["sample", "start", "chunk", "profile"]) el(id).disabled = pending || state.running;
+  for (const cell of document.querySelectorAll("#matrix button")) cell.disabled = pending || state.running;
+  for (const id of ["sample", "start", "chunk", "profile", "nodelay"]) el(id).disabled = pending || state.running;
 }
 
 function display(next) {
@@ -334,12 +376,13 @@ function display(next) {
   if (!initialized || next.running || state.running) {
     el("profile").value = next.profile;
     el("chunk").value = next.chunk;
+    el("nodelay").checked = !!next.nodelay;
   }
   if (!pinned) selected = next.rows.at(-1)?.clients || 1;
   initialized = true;
   state = next;
-  const scenario = state.profile === "batch" ? "1,024 small files" : state.profile === "fields" ? "1,024 form parts" : "Single file";
-  el("subject").textContent = scenario + " / " + state.chunk / 1024 + " KiB reads";
+  const scenario = names[state.profile];
+  el("subject").textContent = scenario + " / " + state.chunk / 1024 + " KiB reads" + (state.nodelay ? " / TCP_NODELAY" : " / default TCP");
   const message = el("message");
   message.className = state.error ? "error" : "";
   message.textContent = state.error || (state.running
@@ -357,13 +400,14 @@ let pinned = false;
 // One request at a time. Do not let an old poll overwrite a newly started run.
 let generation = 0;
 async function refresh(action = "poll") {
-  const sample = action === "sample";
+  const sample = action === "sample" || action === "controlled";
   const id = ++generation;
   clearTimeout(timer);
   try {
     const profile = el("profile").value;
     const chunk = Number(el("chunk").value);
-    const path = sample ? "/load/recorded/" + profile + "-" + chunk + ".json" : "/load/state";
+    const controlled = action === "controlled" || ["one","medium","sixteen","folder","near"].includes(profile);
+    const path = sample ? (controlled ? "/load/controlled/" : "/load/recorded/") + profile + "-" + chunk + ".json" : "/load/state";
     if (action !== "poll") {
       pending = true;
       controls();
@@ -374,7 +418,7 @@ async function refresh(action = "poll") {
       el("message").textContent = "Starting workers…";
       const response = await fetch("/load/run", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({profile, chunk})
+        body:JSON.stringify({profile, chunk, nodelay:el("nodelay").checked})
       });
       if (!response.ok) {
         const data = await response.json();
@@ -409,14 +453,15 @@ el("settings").onsubmit = event => { event.preventDefault(); refresh("start"); }
 async function matrix() {
   const response = await fetch("/load/matrix");
   if (!response.ok) return;
-  const {samples, repeats} = await response.json();
-  const names = {binary:"Single file", fields:"Form fields", batch:"File batch"};
+  const {samples, repeats, controlled} = await response.json();
+
   function speed(sample, n) {
     const value = engine => sample.rows.find(r => r.clients === n && r.engine === engine).mibps;
     return value("blood") / value("python");
   }
-  for (const sample of samples) {
-    const tr = el("heat").insertRow();
+  for (const sample of [...controlled,...samples]) {
+    const current = controlled.includes(sample);
+    const tr = el(current ? "controlled" : "heat").insertRow();
     const heading = document.createElement("th");
     heading.scope = "row";
     heading.textContent = names[sample.profile] + " / " + sample.chunk / 1024 + " KiB";
@@ -433,7 +478,7 @@ async function matrix() {
         el("chunk").value = sample.chunk;
         pinned = true;
         selected = n;
-        refresh("sample");
+        refresh(current ? "controlled" : "sample");
         el("subject").scrollIntoView({block:"start"});
       };
       tr.insertCell().append(button);
@@ -446,9 +491,31 @@ async function matrix() {
   el("matrix").hidden = false;
   controls();
 }
+async function probe() {
+  for (const source of ["tcp","tcp-repeat"]) {
+    const {rows} = await (await fetch("/load/"+source+".json")).json();
+    for (const row of rows) {
+      const tr = el("probe").insertRow();
+      const name = row.engine === "blood" ? "Blood" : "Python";
+      const th = document.createElement("th");
+      th.textContent = name + (source === "tcp" ? " 1" : " 2");
+      tr.append(th);
+      for (const value of [row.nodelay ? "No delay" : "Default", row.over40ms, format(row.p99ms),format(row.mibps)]) tr.insertCell().textContent=value;
+    }
+  }
+}
+probe().catch(()=>{el("probeTable").hidden=true;});
 matrix().catch(() => { el("matrix").hidden = true; });
 renderCharts();
-if (location.hash === "#batch") {
+if (location.hash === "#folder") {
+  el("profile").value = "folder";
+  el("chunk").value = "4096";
+  refresh("controlled");
+} else if (location.hash === "#outliers") {
+  el("profile").value = "batch";
+  el("chunk").value = "4096";
+  refresh("controlled");
+} else if (location.hash === "#batch") {
   el("profile").value = "batch";
   el("chunk").value = "4096";
   refresh("sample");

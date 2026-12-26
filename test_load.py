@@ -30,7 +30,7 @@ class DriverTests(unittest.TestCase):
             request = load.fixture(profile)
             chunks = request.split(b"--upload-demo\r\n")[1:]
             self.assertEqual(len(chunks), count)
-            payload = b"".join(c.split(b"\r\n\r\n", 1)[1][:load.MIB // count] for c in chunks)
+            payload = b"".join(c.split(b"\r\n\r\n", 1)[1].split(b"\r\n", 1)[0] for c in chunks)
             self.assertEqual(payload, b"x" * load.MIB)
 
     def test_dense_false_boundaries_are_file_bytes(self):
