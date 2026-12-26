@@ -16,4 +16,8 @@ done
 cp native/test_boundaries.py "$stage/baseline/native/"
 cp -R native/boundary "$stage/baseline/native/"
 cd "$stage/baseline"
-python -m native.boundary.bench "$stage"
+case "${1:-}" in
+    "") python -m native.boundary.bench "$stage" ;;
+    --prefix) python -m native.boundary.prefix "$stage" ;;
+    *) exit 2 ;;
+esac

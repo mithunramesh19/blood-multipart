@@ -25,3 +25,4 @@ python -m search.cross_report < search/crossed.jsonl
 python -m search.cutoff --report < search/cutoff.jsonl
 # Fail on incorrect bytes or buffering, never on a noisy speed ratio.
 sh native/boundaries.sh | python -m native.boundary.report
+sh native/boundaries.sh --prefix | python -m native.boundary.report --prefix
