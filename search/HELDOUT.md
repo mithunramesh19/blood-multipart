@@ -69,3 +69,7 @@ without enough surrounding text for the reader to choose correctly.
 python -m search.ranking dev > /tmp/dev.jsonl
 python -m search.ranking test > /tmp/test.jsonl
 ```
+
+Check the two files with `python -m search.rank_report /tmp/dev.jsonl /tmp/test.jsonl`.
+Expect 12 configurations per fold. Missing IDs, invalid ranks or an
+unexpected winner invalidate the run.
