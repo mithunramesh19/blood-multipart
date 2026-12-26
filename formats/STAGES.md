@@ -134,3 +134,34 @@ the single upload took 19–52 ms and the split bursts took 6–16 ms. With
 the 4 MiB limit the ranges overlap. Each file has its own request, so
 splitting changes concurrency and request overhead too. This does not
 measure many fields in one multipart request or isolate callback costs.
+
+## Can extraction start before the folder arrives?
+
+Use the same Linux environment as the burst test. From the repository root run
+
+```sh
+for parser in python blood; do
+    PARSER=$parser python -m unittest formats.test_ingest
+    PARSER=$parser python -m formats.ingest
+done
+```
+
+The [offline demo](ingest.py) feeds 64 KiB chunks directly to the selected
+parser. It expects exactly two generated files in order, 256 KiB of Markdown
+then 2 MiB of JSON. It decodes the Markdown as UTF-8 and extracts the JSON
+text field. Both parsers delivered the first text after 327,680 of 2,359,463
+wire bytes. The first delimiter ends just beyond the fourth chunk.
+The demo records the first completed part, first decoded text and full batch
+time separately. Each consumer call includes a simulated 10 ms wait.
+
+The parser can finish multiple parts per write. The demo drains those parts
+before requesting more input and closes its input generator on cancellation.
+Only a complete request with both expected texts produces a report.
+Consumers must discard provisional work on failure. Tests include a missing
+closing boundary, a stalled consumer and cancellation.
+
+This fixture skips HTTP, UploadFile and spooling. The 3 MiB input cap limits
+accepted bytes. The generated body, part copies and decoded text also occupy
+memory. The demo trusts part order and ignores headers. Keep it offline.
+A future indexer can measure time to first searchable document separately
+from these extraction timings. No embeddings or external services run here.
