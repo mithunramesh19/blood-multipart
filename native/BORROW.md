@@ -1,5 +1,7 @@
 # What does a callback actually copy?
 
+![Traced Python peak and throughput for each parser and sink](borrow.png)
+
 [The threaded sink](../formats/PRESSURE.md) hashed a Python memoryview.
 [Batching](README.md#batching-native-events) already lets Blood return offsets
 into bytes owned by Python. Does creating a view from those offsets justify
