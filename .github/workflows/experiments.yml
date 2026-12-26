@@ -49,3 +49,10 @@ jobs:
         run: |
           python -m pip install -r search/db-requirements.txt
           sh ci/db.sh
+      - name: Replay 1,024 uploads in a disposable Kubernetes cluster
+        if: matrix.suite == 'current'
+        run: |
+          curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.27.0/kind-linux-amd64 -o "$RUNNER_TEMP/kind"
+          echo "a6875aaea358acf0ac07786b1a6755d08fd640f4c79b7a2e46681cc13f49a04b  $RUNNER_TEMP/kind" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/kind"
+          PATH="$RUNNER_TEMP:$PATH" bash lab/kind.sh
