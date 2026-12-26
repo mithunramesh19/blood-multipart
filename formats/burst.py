@@ -48,7 +48,8 @@ async def burst(size, threshold_mib, clients):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("threshold_mib", type=int, choices=(1, 4))
-    parser.add_argument("--size", type=int, choices=SIZES, default=SIZES[1])
+    parser.add_argument("--size", type=int, choices=(*SIZES, MIB), default=SIZES[1])
+    parser.add_argument("--clients", type=int, choices=(1, 2, 8), default=8)
     args = parser.parse_args()
     resource.setrlimit(resource.RLIMIT_AS, (1024 * MIB, 1024 * MIB))
-    print(json.dumps(asyncio.run(burst(args.size, args.threshold_mib, 8))))
+    print(json.dumps(asyncio.run(burst(args.size, args.threshold_mib, args.clients))))

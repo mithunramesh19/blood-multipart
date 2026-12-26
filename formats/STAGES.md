@@ -96,29 +96,29 @@ Expect 480 timed responses per run. The report checks order, size, SHA-256 again
 the HTTP input, actual rollover and timing arithmetic. The live test exercises
 both storage paths. Run `python -m formats.stages` to replot the saved data.
 
-## Eight concurrent uploads in a fresh process
+## Concurrent uploads in a fresh process
 
 After [building the native library](../native/README.md), install
 `python -m pip install -r framework/requirements.txt` on Linux and run
 `sh formats/burst.sh > /tmp/burst.jsonl` from the repository root.
-Expect 16 rows, 128 verified responses. Run
+Expect 32 rows, 152 verified responses. Run
 `python -m unittest formats.test_burst` for the exact boundary and one byte over.
 A missing rollover or unclosed file fails the run.
 
 [Raw observations](burst.jsonl) on shared x86-64 Linux, CPython 3.12.14,
 Blood 0.0.23. Each cell gives both passes in run order, reversing threshold
-order on pass two. Each burst sends eight identical 2 MiB files.
+order on pass two. The table covers only the eight-client 2 MiB stress case.
 
 | Parser | Spool limit | Burst ms | Process peak MiB |
 | --- | ---: | ---: | ---: |
-| Python | 1 MiB | 162 / 134 | 54 / 56 |
-| Python | 4 MiB | 121 / 63 | 66 / 66 |
-| Blood | 1 MiB | 240 / 126 | 54 / 55 |
-| Blood | 4 MiB | 41 / 49 | 67 / 66 |
+| Python | 1 MiB | 95 / 197 | 54 / 54 |
+| Python | 4 MiB | 79 / 96 | 66 / 66 |
+| Blood | 1 MiB | 166 / 320 | 55 / 57 |
+| Blood | 4 MiB | 41 / 287 | 66 / 66 |
 
 Keeping all eight files in memory saved time in each pair and cost about
-10–12 MiB of peak RSS. The 256 KiB control never rolled and still varied
-from 10 to 30 ms. Two cold passes cannot rank parsers or set a safe default.
+9–12 MiB of peak RSS. The 256 KiB control never rolled and still varied
+from 9 to 15 ms. Two cold passes cannot rank parsers or set a safe default.
 
 Each new interpreter caps virtual address space at 1 GiB before creating
 fixtures. RSS includes imports, shared client chunks and server allocations.
@@ -126,3 +126,11 @@ The timer covers concurrent ASGI sends through response completion including
 hashing and cleanup. Each stream yields control before each 64 KiB chunk.
 There are no sockets, warmups or external clients. Keep the default until
 a representative workload justifies its memory cost.
+
+The other 24 rows keep useful bytes at 2 MiB per burst. One 2 MiB upload
+rolled at the default limit in both passes for both parsers. Two 1 MiB
+uploads and eight 256 KiB uploads stayed in memory. With the default limit
+the single upload took 19–52 ms and the split bursts took 6–16 ms. With
+the 4 MiB limit the ranges overlap. Each file has its own request, so
+splitting changes concurrency and request overhead too. This does not
+measure many fields in one multipart request or isolate callback costs.
