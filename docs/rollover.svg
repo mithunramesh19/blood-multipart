@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" font-family="DejaVu Sans, sans-serif" fill="#202927" role="img" aria-label="At exactly one MiB the file stays in memory. After another byte the complete file moves to temporary storage.">
+<rect width="880" height="440" fill="#faf7ef"/>
+<text x="34" y="39" fill="#99233c" font-weight="bold" font-size="15">11   /   INSIDE FASTAPI                                        STARLETTE 1.11.2</text>
+<text x="34" y="87" font-size="33" font-weight="bold">One more byte changes where the file lives</text>
+<g font-size="20">
+<text x="34" y="143" font-weight="bold">1,048,576 bytes</text>
+<rect x="257" y="111" width="585" height="50" rx="5" fill="#116554"/>
+<text x="278" y="144" fill="#fff">In memory   ·   1 MiB of file content</text>
+<path d="M277 169v61m-8-8 8 8 8-8" stroke="#61594e" stroke-width="3" fill="none"/>
+<text x="302" y="193">A worker thread appends the next byte,</text>
+<text x="302" y="219">then copies the full buffer to a temporary file.</text>
+<text x="34" y="271" font-weight="bold">1,048,577 bytes</text>
+<rect x="257" y="238" width="585" height="50" rx="5" fill="#99233c"/>
+<text x="278" y="271" fill="#fff">Temporary file   ·   the original 1 MiB + 1 byte</text>
+<text x="34" y="336" font-weight="bold">At 2 MiB</text>
+<text x="257" y="336">Later chunks have joined the same temporary file.</text>
+<path d="M34 364H846" stroke="#cec7bd"/>
+<text x="34" y="405">The endpoint gets one UploadFile, rewound to the start in either case.</text>
+</g></svg>
