@@ -12,6 +12,10 @@ sh native/build.sh
 sh search/build_split.sh
 python -m unittest discover -s native -t .
 python -m ci.smoke
+python -m unittest formats.test_pressure
+for parser in python blood; do
+    MALLOC_ARENA_MAX=2 python -m formats.pressure "$parser" stream 8
+done
 python -m unittest framework.test_protocol formats.test_fixtures formats.test_report \
     formats.test_workload formats.test_trace.TraceTests.test_saved_trace_matches_http
 for parser in python blood; do
