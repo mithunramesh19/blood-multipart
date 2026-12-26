@@ -1,5 +1,7 @@
 # Does a parser swap help Gradio's real upload route?
 
+![Blood wins by input read size on Gradio uploads](gradio.png)
+
 **Read size changed the outcome.** At 64 KiB per read, Blood won 29 of 36
 paired requests. At 4 KiB it won 12 of 36. For one 2 MiB file, changing
 the read size cut median elapsed time much more than changing parsers.

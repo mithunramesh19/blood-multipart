@@ -49,6 +49,9 @@ jobs:
         run: |
           python -m pip install -r search/db-requirements.txt
           sh ci/db.sh
+      - name: Check Gradio in a separate Python environment
+        if: matrix.suite == 'current'
+        run: sh service/smoke.sh
       - name: Replay 1,024 uploads in a disposable Kubernetes cluster
         if: matrix.suite == 'current'
         run: |
