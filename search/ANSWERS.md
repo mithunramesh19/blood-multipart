@@ -63,3 +63,37 @@ The upload stage across all attempts fell from 4.57 to 3.36 ms and from
 Blood won 15 of 30 paired successes overall. This gives no consistent
 end-to-end advantage from switching parsers alone. Test the costlier
 stages independently while keeping predictions identical.
+
+## What do two more passages buy?
+
+Of the 24 timed questions, three misses lacked a labeled answer in the
+top three. Six more had an available span but the reader chose incorrectly.
+For a separate check, use the remaining 72 questions from the held-out
+cohort. These were already used in retrieval scoring, and had no prior
+reader timing. The [frozen comparison](cutoff.py) excludes the 24 upload
+questions. It alternates one and three passages, using the same retrieved
+list, reader and label checks. One development question warms both widths.
+The clock covers reader inference and citation validation only. Exclude
+upload, indexing, retrieval, model startup and gold scoring.
+
+```sh
+python -m unittest search.test_cutoff
+python -m search.cutoff > /tmp/cutoff.jsonl
+python -m search.cutoff --report < /tmp/cutoff.jsonl
+```
+
+[144 reader attempts](cutoff.jsonl) on shared Linux, CPython 3.12.14.
+The report reconstructs the passages to check each citation and score.
+Deleting a row or changing a citation outside the top results fails validation.
+
+| Passages | Evidence present | Correct answer | Median reader time | Median on 39 shared successes |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 53/72 | 41/72 | 85.5 ms | 86.8 ms |
+| 3 | 63/72 | 46/72 | 254.7 ms | 253.3 ms |
+
+Reading three passages gained seven answers and lost two. Both missed 24.
+An evidence hit only guarantees availability of a labeled span. For a
+short preview, one passage limits inference cost. For a cited answer,
+three produced more exact matches here. A future adaptive reader could
+request more passages for uncertain answers. Calibrate the decision on
+development data and test it on new questions before using it in a service.
