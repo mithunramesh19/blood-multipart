@@ -8,7 +8,8 @@ service.
 
 This is a product goal. Today the [Blood core](pkg/multipart/) works with a
 CLI and a benchmark worker. Python supplies the reference parser and test
-harness. There is no Python or Node.js binding, published package or measured
+harness. The [Python prototype](native/README.md) calls Blood directly on Linux.
+There is no Node.js binding, published package or measured
 FastAPI speedup yet.
 
 ## What success looks like
