@@ -15,3 +15,12 @@ class SnapshotTests(unittest.TestCase):
         for data in (row + row, row.replace("a" * 40, "main")):
             with self.assertRaises(ValueError):
                 heads(data)
+
+    def test_guide_covers_every_snapshot_once(self):
+        from ci.replay import decisions
+        commits = heads(Path("ci/heads.tsv").read_text())
+        guide = decisions()
+        self.assertEqual(list(guide), list(commits))
+        for n, entry in guide.items():
+            self.assertIn(f"/pull/{n})", entry)
+            self.assertIn(commits[n][:7], entry)

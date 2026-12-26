@@ -11,6 +11,7 @@ python -m unittest test_server test_workers test_load test_dashboard
 sh native/build.sh
 sh search/build_split.sh
 python -m unittest discover -s native -t .
+python -m ci.smoke
 python -m unittest framework.test_protocol formats.test_fixtures formats.test_report \
     formats.test_workload formats.test_trace.TraceTests.test_saved_trace_matches_http
 for parser in python blood; do

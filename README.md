@@ -1,5 +1,7 @@
 # Blood Multipart
 
+[Walk through the PR decisions and run their checks](ci/README.md).
+
 The [Blood library](pkg/multipart/) parses streaming multipart requests.
 [Use the API](PARSER.md) or [review the product scope](PRODUCT.md).
 The CLI, HTTP workers and dashboards demonstrate and test the library.

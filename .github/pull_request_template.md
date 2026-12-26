@@ -22,3 +22,10 @@ For search experiments, use `search/REVIEW.md` to check the comparison and evide
 
 Name prerequisite changes. What observation would reverse this choice?
 How can we roll back safely?
+
+## Experiment coverage
+
+Which existing decision does this test? Link the baseline and the new CI
+check. State the failure that check catches, the timing boundary and what
+would change your recommendation. For a preserved snapshot, follow the
+[replay guide](ci/README.md).
