@@ -10,3 +10,34 @@ A server could forward chunks to storage, hash them or reject an incomplete
 request without holding an entire file in memory. Python already streams.
 The question is how much memory and elapsed time each process needs to
 extract exactly the same bytes.
+
+## Run the comparison
+
+```sh
+docker build --platform linux/amd64 -t blood-multipart .
+docker run --rm --network none blood-multipart
+```
+
+The build downloads pinned Blood 0.0.23 and python-multipart 0.0.37 artifacts.
+With an inspecting proxy, pass the trusted CA bundle as a BuildKit secret
+using `--secret id=ca,src=/etc/ssl/certs/ca-certificates.crt` during the build.
+Use a native x86-64 Linux host for measurements. Emulation affects timings.
+
+![Peak memory and throughput by file size](docs/results.svg)
+
+[Recorded run](docs/run.txt) on a shared Linux x86-64 Xeon Platinum 8573C
+with CPython 3.13.18. Blood consumed 2,116 KiB peak RSS at both sizes.
+Both implementations kept their working sets small as the file grew.
+This suggests a lower process baseline for this Blood CLI. It says little
+about how many uploads a long-running Python worker can handle concurrently.
+
+Each file repeats a binary block with a near-match for the boundary every
+64 KiB. Both commands must reproduce the original SHA-256 before timing.
+They then alternate five times reading the same temporary file, with output
+discarded. Throughput is payload size divided by median wall time, including
+GNU time, process startup and Python imports. Memory is the highest parser
+process RSS. The driver, file cache and network are outside those figures.
+The [full ranges](docs/run.txt) show why any speed ratio belongs to this run.
+A warm HTTP worker, disk writes or a slow network can change the outcome.
+
+See the [Blood API](PARSER.md) and [parity contract](parity/README.md).

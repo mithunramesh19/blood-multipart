@@ -1,0 +1,16 @@
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.003s
+
+OK
+truncated: no upstream on_end, requiring strict rejection
+missing_headers_end: no upstream on_end, requiring strict rejection
+empty_input: no upstream on_end, requiring strict rejection
+Blood vs python-multipart: 235/235 checks passed
+5 alternating pairs, fresh processes, 65536 bytes/read, stdout to /dev/null
+1 MiB verified for both parsers, SHA-256 00a9d2f7e11d68674c988e3d6d13db7a9fbb5e3ffe229049bb98d0c8de2887e0
+Python: median 56.55 ms (range 46.63–60.52), peak RSS 13776 KiB
+Blood: median 2.36 ms (range 1.97–3.50), peak RSS 2116 KiB
+64 MiB verified for both parsers, SHA-256 c7fa9f9f838325998c41130030a21d13cc198b993af25ca772445b1289c4e83e
+Python: median 115.98 ms (range 76.73–246.84), peak RSS 13632 KiB
+Blood: median 22.25 ms (range 17.18–29.76), peak RSS 2116 KiB
