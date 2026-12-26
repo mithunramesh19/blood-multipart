@@ -111,3 +111,5 @@ parsing, extraction, validation and orchestration. Medians need not add up.
 Both parsers call identical downstream code. Differences there reflect
 run variability. Chunking dominates this synthetic workload, making the
 word scanner a better optimization candidate than the index append.
+
+[Compare sequential and bounded concurrent uploads](BURSTS.md).

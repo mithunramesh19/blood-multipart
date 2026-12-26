@@ -28,7 +28,7 @@ def fixture():
     return b"".join(envelope(*docs)), docs
 
 
-async def measure(model, body, docs):
+async def measure(model, body, docs, *, arrival=None):
     index = Index(model)
     stages = []
     query_ms = 0
@@ -74,7 +74,8 @@ async def measure(model, body, docs):
                                        for k in ("chunk_ms", "embed_ms", "index_ms"))
     if other < 0 or [stage["passages"] for stage in stages] != [256, 2048]:
         raise ValueError("Invalid stage measurements")
-    return dict(parser=PARSER, first_bytes=first_bytes, body_bytes=len(body),
+    return dict(wait_ms=0 if arrival is None else (start - arrival) * 1000,
+                parser=PARSER, first_bytes=first_bytes, body_bytes=len(body),
                 part_ms=(part - start) * 1000, private_ms=(first_hit - start) * 1000,
                 searchable_ms=total, stages=stages, query_ms=timed_queries, other_ms=other)
 
