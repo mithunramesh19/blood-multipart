@@ -106,9 +106,9 @@ snapshot = recorded()
 
 
 def matrix_data():
-    def read(folder):
+    def read(folder, profiles=("binary", "fields", "batch")):
         rows = []
-        for profile in ("binary", "fields", "batch"):
+        for profile in profiles:
             for chunk in (65536, 4096):
                 path = folder / f"{profile}-{chunk}.json"
                 if path.exists():
@@ -116,7 +116,8 @@ def matrix_data():
                     rows.append(dict(profile=profile, chunk=chunk, rows=run["rows"]))
         return rows
 
-    return dict(samples=read(Path("results")), repeats=read(Path("results/repeat")))
+    return dict(samples=read(Path("results")), repeats=read(Path("results/repeat")),
+                controlled=read(Path("results/controlled"), (*loadtest.FILE_COUNTS, "near")))
 
 
 matrix = matrix_data()
@@ -127,9 +128,9 @@ def publish(state):
     snapshot = copy.deepcopy(state)
 
 
-def background(profile, chunk, lock):
+def background(profile, chunk, lock, nodelay):
     try:
-        asyncio.run(loadtest.run(profile, chunk, publish))
+        asyncio.run(loadtest.run(profile, chunk, publish, nodelay=nodelay))
     except Exception as exc:
         import traceback
         traceback.print_exc()
@@ -153,6 +154,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path in ("/load/tcp.json", "/load/tcp-repeat.json"):
+            return self.reply(200, (Path("results") / self.path.split("/")[-1]).read_bytes())
+        controlled = re.fullmatch(r"/load/controlled/([a-z]+)-(65536|4096)\.json", self.path)
+        if controlled and controlled[1] in (*loadtest.FILE_COUNTS, "near"):
+            path = Path("results/controlled") / f"{controlled[1]}-{controlled[2]}.json"
+            if path.is_file():
+                return self.reply(200, path.read_bytes())
         sample = re.fullmatch(r"/load/recorded/((?:binary|fields|batch)-(?:65536|4096)\.json)", self.path)
         if sample:
             path = Path("results") / sample[1]
@@ -188,21 +196,24 @@ class Handler(BaseHTTPRequestHandler):
             self.measuring.release()
 
     def start_load(self):
-        # Only allow the two fixed, local workloads. Never accept target URLs.
+        # Only allow fixed, local workloads. Never accept target URLs.
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 256 or self.headers.get_content_type() != "application/json":
                 raise ValueError
             options = json.loads(self.rfile.read(length))
             profile, chunk = options["profile"], options["chunk"]
-            if profile not in ("binary", "fields", "batch") or type(chunk) is not int or chunk not in (4096, 65536):
+            nodelay = options.get("nodelay", False)
+            if type(nodelay) is not bool:
+                raise ValueError
+            if profile not in loadtest.PROFILES or type(chunk) is not int or chunk not in (4096, 65536):
                 raise ValueError
         except (TypeError, ValueError, KeyError):
             return self.reply(400, {"error": "Choose a workload and a supported read size."})
         if not self.measuring.acquire(blocking=False):
             return self.reply(409, {"error": "A comparison is already running."})
-        publish(loadtest.initial(profile, chunk))
-        threading.Thread(target=background, args=(profile, chunk, self.measuring), daemon=True).start()
+        publish({**loadtest.initial(profile, chunk), "nodelay": nodelay})
+        threading.Thread(target=background, args=(profile, chunk, self.measuring, nodelay), daemon=True).start()
         self.reply(202, {"running": True})
 
     def upload(self):

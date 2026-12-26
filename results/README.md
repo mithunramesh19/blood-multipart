@@ -71,3 +71,17 @@ At 100 clients and 4 KiB reads, Blood went from 1,861 MiB/s for one file to
 mainly from Python doing more work. Splitting files is not a speed optimization.
 At one client with 64 KiB reads, Python beat Blood in the one-file trial.
 See the raw times before drawing conclusions about a new workload.
+
+## Sender sensitivity and folder sizes
+
+Run `python tcp_probe.py` inside the image for a balanced single-client
+experiment. Compare [first run](tcp.json) and [repeat](tcp-repeat.json). The
+probe changes only TCP_NODELAY on the local sender. Each engine gets eight
+pairs of 200 requests with 64 KiB reads. The live dashboard also supports the
+option and the CLI accepts `--nodelay`. Leave it off for the reference runs.
+
+The `folder` profile distributes the same 1 MiB over 500 files. The first
+76 receive one extra byte because 1,048,576 is not divisible by 500.
+Starlette [defaults to 1,000 files and 1,000 fields](https://www.starlette.io/requests/#request-files).
+Our direct workers do not enforce that limit. The 1,024-part cases are stress
+tests outside those defaults. None of these results measures FastAPI itself.
