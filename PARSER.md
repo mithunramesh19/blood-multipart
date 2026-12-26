@@ -2,11 +2,20 @@
 
 ![Multipart wire format and events](docs/parser.svg)
 
-With Blood 0.0.23 on Linux x86-64 and clang available, run
+The [multipart library](pkg/multipart/parser.blood) takes byte slices and emits
+events. Its [manifest](pkg/multipart/package.blood) grants no host capabilities.
+The [CLI](app/main.blood) and [benchmark worker](app/worker.blood) supply the
+input and decide what to do with the bytes.
+
+## Run the example
+
+With Blood 0.0.23 and Clang 19 on Linux x86-64, run these commands from the
+workspace root.
 
 ```sh
+blood check
 blood test
-blood build --release -o blood-multipart
+blood build app.main --release -o blood-multipart
 printf '%b' '--edge\r\n\r\nabc\r\n--edge--' | ./blood-multipart edge 11
 ```
 
@@ -14,23 +23,32 @@ Expect a part start, hex chunks forming `616263`, part end and completion.
 Add `raw` after the read size to emit just `abc`. Raw mode concatenates
 parts, so use events when the distinction matters.
 
-Pass the boundary without the two leading hyphens. The CLI accepts 1–256 bytes
-without CR or LF and a read size from 1 byte through 1 MiB. It exits 0 on
+The CLI accepts a read size from 1 byte through 1 MiB. It exits 0 on
 completion, 1 for malformed or truncated input, 2 for bad arguments and 3 for
 an I/O failure. Discard partial output on any failure.
 
-## Integrating the state machine
+## Use the library
 
-1. Construct `Parser.new(boundary)` with a validated boundary. Keep one parser per request.
-2. Call `step` on the unread slice. On `More`, retain the slice and append more bytes.
-   On `Invalid`, discard the request. Otherwise consume `used` bytes **after** handling the event.
-3. For `Header`, read the name before `colon` and the value from `value_start` to
-   `used - 2` exclusive. For `Data`, stream the first `used` bytes to your sink.
-   `Next` ends one part and opens the next. `Close` and `Empty` complete the message.
-4. Require `finished()` at EOF. A provisional write should become visible only after success.
+Include `pkg/multipart` among your workspace members and add
+`Dep { name: "multipart", caps: [] }` to the consuming package's `deps`.
+See the [app manifest](app/package.blood) and [consumer tests](app/parser_tests.blood).
 
-Only a possible delimiter suffix or an unfinished header needs to survive a
-read. Each part allows eight header lines of at most 4,224 bytes each.
-The parser skips preambles and epilogues. It leaves transfer decoding, filenames,
-request quotas, storage and HTTP handling to the caller. This is an experimental
-subset of the low-level parser. It has no production safety guarantee.
+1. Give `multipart.Parser.new(boundary)` the boundary parameter without the
+   delimiter's two leading hyphens. It returns `.None` for an empty value,
+   more than 256 bytes, or any CR or LF. Keep the parser from `.Some(p)` for
+   one request. Construction copies the boundary.
+2. Call `p.step(unread)` on the unread slice. On `.More`, retain the entire
+   slice and append more bytes. On `.Invalid`, discard the request. Otherwise
+   handle the event before consuming `p.used` bytes.
+3. For `.Header`, the name is `unread[..p.colon]` and the value is
+   `unread[p.value_start..p.used - 2]`. For `.Data`, stream `unread[..p.used]`
+   to your sink. These offsets apply only to the current event.
+4. `.Begin` opens the first part. `.HeadersDone` starts its payload. `.Next`
+   ends one part and opens the next. `.Close` and `.Empty` complete the
+   message. Ignore bytes consumed by `.Skip`.
+5. Require `p.finished()` at EOF. Publish provisional writes only after success.
+
+Each part allows eight header lines of at most 4,224 bytes each, excluding
+CRLF. The parser skips preambles and epilogues. The caller handles transfer
+decoding, filenames, request quotas, storage and HTTP. This experimental
+subset of the low-level parser has no production safety guarantee.
