@@ -1,5 +1,7 @@
 # When should an upload become searchable?
 
+![Timing from first read to verified lookup on two databases](publish.png)
+
 [The TCP trial](../native/STREAMS.md) kept digests private until completion.
 [The index trial](DATABASES.md) loaded text that had already been decoded.
 This [integration experiment](publish.py) sends actual multipart bytes to

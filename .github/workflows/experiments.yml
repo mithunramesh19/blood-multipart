@@ -49,6 +49,9 @@ jobs:
         run: |
           python -m pip install -r search/db-requirements.txt
           sh ci/db.sh
+          python -m unittest search.test_publish
+          python -m search.publish --smoke | python -m search.publish --report
+          python -m search.publish --report < search/publish.jsonl
       - name: Check Gradio in a separate Python environment
         if: matrix.suite == 'current'
         run: sh service/smoke.sh
