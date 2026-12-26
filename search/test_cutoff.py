@@ -25,3 +25,20 @@ class CutoffTests(unittest.TestCase):
                         dict(one, ms=0), dict(one, offset=5, length=5), dict(one, k=3)):
             with self.assertRaises(ValueError):
                 validate(invalid, docs, case, hits[:1])
+
+    def test_scoring_starts_after_timer_stops(self):
+        docs = ["Paris"]
+        hits = [(0, 0, "Paris")]
+        case = dict(id="demo", question="Where?", doc=0, gold=[(0, "Paris")])
+        reader = Mock()
+        reader.answer.return_value = hits[0]
+        events = []
+
+        def tick():
+            events.append("clock")
+            return len(events)
+
+        with patch("search.cutoff.perf_counter", side_effect=tick), \
+                patch("search.cutoff.score", side_effect=lambda *args: events.append("score")):
+            measure(reader, docs, case, hits)
+        self.assertEqual(events, ["clock", "clock", "score"])
