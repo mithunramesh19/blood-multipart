@@ -1,3 +1,9 @@
+## How Blood helps
+
+Name the Blood component, its input and output, and the comparison that
+isolates its effect. Report a regression or tie plainly. If Blood is
+outside the measured path, explain what the control tells us instead.
+
 ## User impact
 
 What triggers the problem? Who sees it? What changes for them?
