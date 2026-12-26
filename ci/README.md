@@ -1,4 +1,6 @@
 # Walk through the experiments
+See the [illustrated decision guide](../docs/SHOW.md) for the measured tradeoffs.
+
 
 From the repository root, use `python ci/replay.py --read 11 14 15` for
 a short reading session. Drop `--read` to run a focused check against each

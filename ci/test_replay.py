@@ -7,7 +7,7 @@ from ci.replay import heads
 class SnapshotTests(unittest.TestCase):
     def test_all_pull_requests_including_side_branch(self):
         commits = heads(Path("ci/heads.tsv").read_text())
-        self.assertEqual(list(commits), [*range(1, 27), *range(28, 35)])
+        self.assertEqual(list(commits), [*range(1, 27), *range(28, 36)])
         self.assertTrue(commits[22].startswith("4d6432c"))
 
     def test_no_duplicate_or_symbolic_revisions(self):
@@ -24,3 +24,13 @@ class SnapshotTests(unittest.TestCase):
         for n, entry in guide.items():
             self.assertIn(f"/pull/{n})", entry)
             self.assertIn(commits[n][:7], entry)
+
+    def test_review_diagrams(self):
+        from PIL import Image
+        root = Path("docs/figures")
+        numbers = [int(row.split("|")[0]) for row in (root / "steps.txt").read_text().splitlines()]
+        self.assertEqual(numbers, list(heads(Path("ci/heads.tsv").read_text())))
+        for number in numbers:
+            with Image.open(root / f"{number}.png") as image:
+                self.assertEqual(image.size, (1600, 560))
+                image.verify()

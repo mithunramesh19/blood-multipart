@@ -31,3 +31,4 @@
 32	18dc8289ca96813d5f7dd3139e9286fead2324a3	bench/evidence-depth
 33	ffbd9eacc9a396f5ab90cb74d27aba7b7d2add02	ci/stack
 34	d0fd47ce14855c1abb91f87364f985da29919fdc	bench/boundary-replay
+35	ba07a81089d0b49dd2e97c9374ecb3449120be73	bench/rejected-prefix

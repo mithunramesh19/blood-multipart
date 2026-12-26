@@ -29,3 +29,10 @@ Which existing decision does this test? Link the baseline and the new CI
 check. State the failure that check catches, the timing boundary and what
 would change your recommendation. For a preserved snapshot, follow the
 [replay guide](ci/README.md).
+
+## Show me
+
+Lead with a readable PNG of the changed path or measured tradeoff.
+Include text alternatives, units, workload, baseline, what this adds and
+what remains unproven. Link the reproduction command and raw evidence.
+See [examples](docs/SHOW.md).
