@@ -62,3 +62,24 @@ Peak buffered bytes means payload bytes supplied but still absent from
 data callbacks at the end of a payload write. This measures logical retention.
 It excludes consumed headers, closing delimiter,
 application output, transient copies and any parser storage for the marker.
+
+## Result
+
+[All 16 settings and individual rates](run.jsonl) on shared Linux x86-64,
+CPython 3.12.14, Blood 0.0.23. Below are median MiB/s for the 1 MiB payload
+with repeated near matches, rounded to the nearest integer.
+
+| Boundary bytes | Read KiB | Python | Blood baseline | State | Counter |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 1 | 186 | 264 | 258 | 257 |
+| 3 | 16 | 1374 | 2914 | 3176 | 3203 |
+| 64 | 1 | 249 | 290 | 324 | 299 |
+| 64 | 16 | 1836 | 3253 | 3051 | 1824 |
+
+All 3,336 correctness schedules and 512 timed uploads passed. All four
+implementations withheld zero payload bytes on ordinary input and at most
+six or 67 bytes on near matches for the short or long marker respectively.
+Neither candidate improved retention. The counter led on the short marker
+at 16 KiB but trailed the baseline on the long marker at the same read size.
+Keep the existing parser. Repeat on isolated hardware and more varied data
+before treating a single shared-host throughput difference as durable.
