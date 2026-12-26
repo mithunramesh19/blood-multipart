@@ -1,5 +1,7 @@
 # How long does an upload wait for its reader?
 
+![Completion at two requested send buffer sizes, independent scales](streams.png)
+
 [PR #11](https://github.com/mithunramesh19/blood-multipart/pull/11)
 chose payloads on opposite sides of the spool threshold. Send both
 payloads over one loopback TCP connection here. A digest sink replaces
