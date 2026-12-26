@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Run a multipart upload test with up to 100 concurrent clients and compare Blood with python-multipart.">
+<title>Uploads under load | Blood Multipart</title>
+<style>
+/* Hallmark · shape: app screen · genre: editorial · theme: custom
+ * paper: #faf8f1 · accent: #ac1832 · display: Times · body: system
+ * nav: masthead · signature: three synchronized traces of the same upload workload · states: waiting, recorded, running, completed, error
+ * axes: warm ivory/Times/oxblood · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H4 E4 S4 R5 V4 · weakest: E, added a linked client selector to compare the same point in every plot */
+:root {
+  --paper:#faf8f1; --ink:#242421; --muted:#625f56; --rule:#d2cec0; --edge:#888476;
+  --soft:#efecdf; --white:#fffefb; --blood:#ac1832; --dark:#861228; --python:#006861;
+  --body:system-ui,sans-serif; --headline:"Times New Roman",Times,serif;
+}
+* {box-sizing:border-box}
+html,body {overflow-x:clip}
+body {margin:0 auto; max-width:1344px; padding:0 4%; font:16px/1.45 var(--body); font-variant-numeric:tabular-nums;
+  color:var(--ink); background:var(--paper)}
+h1,h2,h3,p,figure {margin:0; min-width:0; overflow-wrap:break-word}
+h1,h2,h3 {text-wrap:balance}
+h1 {font:normal 60px/1 var(--headline); letter-spacing:-.05em}
+h2 {font-size:22px; font-weight:600; letter-spacing:-.025em}
+header,.brand,.between,form,.controls,.status,.values,.series,.readout {display:flex; align-items:center; gap:12px}
+header,.between,.status,.values {justify-content:space-between}
+header {padding:12px 0; border-bottom:1px solid var(--ink)}
+.brand {font-size:19px; font-weight:650; letter-spacing:-.03em; gap:8px}
+.brand svg {color:var(--blood)}
+a {display:inline-block; padding:12px 0; color:inherit; text-underline-offset:4px; font-size:14px}
+a:hover {color:var(--blood)}
+.intro {padding:28px 0 24px}
+.intro p {font-size:17px; margin-top:8px; max-width:72ch}
+form {padding:16px; background:var(--soft); gap:24px}
+label {font-size:14px; font-weight:550}
+form label {flex:auto; display:flex; align-items:center; gap:12px}
+button,select {font:inherit; font-size:15px; color:var(--ink); border:1px solid var(--edge);
+  background:var(--white); min-height:44px; border-radius:4px; padding:8px 12px; cursor:pointer}
+select {flex:auto}
+button {font-weight:600}
+button:hover,select:hover {border-color:var(--ink)}
+button:active {background:var(--soft)}
+#start {display:flex; align-items:center; justify-content:center; gap:12px; background:var(--blood);
+  color:var(--white); border-color:var(--blood); padding:8px 24px}
+#start:hover {background:var(--dark)}
+#start:active {background:var(--ink)}
+#start:disabled,select:disabled {background:var(--paper); color:var(--muted); border-color:var(--rule); cursor:wait}
+:focus-visible {outline:3px solid var(--blood); outline-offset:3px}
+.status {font-size:14px; min-height:48px; color:var(--muted); gap:8px}
+.status a {flex:none}
+#message {overflow-wrap:anywhere}
+#message.error {color:var(--dark); font-weight:550}
+#track {background:var(--rule); height:1px}
+#track.running {height:4px}
+#progress {height:100%; background:var(--blood); transform:scaleX(0); transform-origin:left}
+.between {padding:20px 0; flex-wrap:wrap}
+.controls {gap:0}
+.controls button {border-radius:0; padding:8px 16px; min-width:48px}
+.controls button+button {margin-left:-1px}
+.controls button:first-child {border-radius:4px 0 0 4px}
+.controls button:last-child {border-radius:0 4px 4px 0}
+.controls button:hover {position:relative; z-index:1}
+.controls button[aria-pressed=true] {background:var(--ink); border-color:var(--ink); color:var(--white)}
+.controls button:focus-visible {z-index:2}
+.readout {font-size:14px}
+#plots {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0 -24px}
+figure {padding:0 24px; min-width:0}
+figure+figure {border-left:1px solid var(--rule)}
+figcaption {font-weight:600; font-size:18px; letter-spacing:-.02em}
+small,.ratio,.foot {color:var(--muted); font-size:14px; font-weight:400; letter-spacing:normal}
+.values {margin:12px 0 4px; gap:8px}
+.series {font-size:14px; gap:8px}
+.series::before {content:""; width:10px; height:10px; background:var(--blood); border-radius:50%}
+.series.python::before {background:var(--python); border-radius:0}
+strong {display:block; font-size:28px; font-weight:550; letter-spacing:-.04em}
+.ratio {min-height:40px; margin-top:8px}
+.plot {width:100%; display:block; overflow:visible; cursor:crosshair; touch-action:pan-y}
+.plot text {fill:var(--muted); font-size:13px; font-variant-numeric:tabular-nums}
+.plot .tick {stroke:var(--rule)}
+.plot .guide {stroke:var(--edge); stroke-dasharray:3 4}
+.plot .line {stroke-width:2.5; fill:none}
+.plot .point {stroke:var(--paper); stroke-width:1.5}
+.plot .blood {color:var(--blood)}
+.plot .python {color:var(--python)}
+.foot {text-align:center; margin:8px 0 20px}
+#target {font-size:17px; padding:16px 0; border-block:1px solid var(--ink)}
+.notes {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:40px; margin:24px 0 52px}
+.notes p {color:var(--muted); margin-top:8px; font-size:15px}
+@media(max-width:1050px) {
+  #plots {margin:0 -12px}
+  figure {padding:0 12px}
+  form {gap:12px}
+  form label {display:grid; gap:4px}
+  form button {align-self:end}
+  strong {font-size:24px}
+}
+@media(max-width:820px) {
+  body {max-width:660px}
+  h1 {font-size:46px}
+  form {display:grid; grid-template-columns:minmax(0,1fr) auto}
+  form label {grid-column:1/-1}
+  #plots,.notes {grid-template-columns:minmax(0,1fr); margin-inline:0; gap:24px}
+  figure {padding:0}
+  figure+figure {border-left:0; border-top:1px solid var(--rule); padding-top:20px}
+  .plot {max-width:420px; margin:auto}
+  .ratio {min-height:24px}
+  .readout {flex-wrap:wrap}
+  select {font-size:16px; width:100%}
+  .status {flex-wrap:wrap; padding:12px 0}
+  .status a {padding:4px 0}
+}
+@media(max-width:480px) {
+  .brand {font-size:16px}
+  h1 {font-size:38px}
+  .intro p {font-size:16px}
+  #start, #sample {padding:8px 12px}
+  form {padding:12px; gap:8px}
+  .controls button {padding:8px 12px}
+}
+
+#matrix {margin:30px 0}
+#matrix p {color:var(--muted); font-size:15px; margin:6px 0 16px}
+table {width:100%; table-layout:fixed; border-spacing:3px}
+th {font-weight:500; text-align:center; font-size:14px}
+th:first-child {text-align:left; width:32%}
+td button {display:block; width:100%; border:0; color:var(--ink); background:color-mix(in srgb,var(--blood) var(--heat),var(--paper))}
+td button.hot {color:var(--white); background:var(--dark)}
+td button:hover {outline:2px solid var(--ink)}
+@media(max-width:640px) {
+  table {border-spacing:1px}
+  td button,th {padding:0; font-size:12px; letter-spacing:-.03em}
+  th:first-child {width:30%}
+}
+</style>
+<header>
+  <div class="brand">
+    <svg width="24" height="28" viewBox="0 0 26 30" fill="currentColor" aria-hidden="true">
+      <path d="M13 0 23 13Q26 17 25 21H1Q0 17 3 13ZM2 23H24Q21 30 13 30T2 23"/>
+    </svg>
+    Blood Multipart
+  </div>
+  <a href="/">Single file demo</a>
+</header>
+<main>
+  <section class="intro">
+    <h1>Uploads under load</h1>
+    <p>See how memory, throughput and wait times change as up to 100 clients send files to four warm workers.</p>
+  </section>
+  <noscript>Enable JavaScript to run this comparison and view the measurements.</noscript>
+  <form id="settings">
+    <label>Request body
+      <select id="profile">
+        <option value="binary">1 MiB file with near matches</option>
+        <option value="batch">1 MiB across 1,024 small files</option>
+        <option value="fields">1 MiB across 1,024 form parts</option>
+      </select>
+    </label>
+    <label>Read size
+      <select id="chunk">
+        <option value="65536">64 KiB</option>
+        <option value="4096">4 KiB</option>
+      </select>
+    </label>
+    <button type="button" id="sample" disabled>View sample</button>
+    <button type="submit" id="start" disabled>
+      <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><path d="M0 0 12 7 0 14Z"/></svg>
+      Run test
+    </button>
+  </form>
+  <div class="status">
+    <p id="message" role="status">Connecting to the test server…</p>
+    <a id="download" href="/load/data" download="blood-load.json">Download JSON</a>
+  </div>
+  <div id="track"><div id="progress"></div></div>
+  <div class="between">
+    <h2 id="subject">Results by client count</h2>
+    <div class="readout">
+      <span id="group">Concurrent clients</span>
+      <div class="controls" role="group" aria-labelledby="group">
+        <button>1</button><button>10</button><button>50</button><button>100</button>
+      </div>
+    </div>
+  </div>
+  <div id="plots"></div>
+  <p class="foot">Concurrent clients on each horizontal axis. Select a point to compare all three measurements.</p>
+  <p id="target" aria-live="polite">Run both parsers to check the 10× throughput target.</p>
+  <section id="matrix" hidden>
+    <h2>Where does Blood reach 10×?</h2>
+    <p>Recorded throughput relative to Python. Dark red marks a result of 10× or more. Select a cell to inspect that run above.</p>
+    <table aria-label="Recorded speed ratios by request type, read limit and concurrent clients">
+      <thead><tr><th>Clients</th><th>1</th><th>10</th><th>50</th><th>100</th></tr></thead>
+      <tbody id="heat"></tbody>
+    </table>
+    <p id="repeat"></p>
+  </section>
+  <div class="notes">
+    <section>
+      <h2>Why change the request?</h2>
+      <p>Multipart parsers find boundaries between form fields and files. The binary file contains sequences that almost match a boundary. The form splits the same amount of data into many parts, so each parser handles more headers. The small-file batch adds a filename and content type per part.</p>
+    </section>
+    <section>
+      <h2>Reading the results</h2>
+      <p>Each parser runs four persistent processes. A local HTTP client alternates between pools. Workers count payload bytes without storing files. Throughput counts payload bytes per second. Peak memory sums sampled worker RSS, which can count shared pages more than once.</p>
+      <p>95% of requests finish within the p95 time, including connection and queueing. A lower p95 means a shorter wait for clients near the slow end.</p>
+    </section>
+  </div>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const buttons = [...document.querySelectorAll(".controls button")];
+const clients = buttons.map(button => Number(button.textContent));
+const engines = ["blood", "python"];
+const metrics = [
+  ["rssMiB", "Peak memory", "MiB"],
+  ["mibps", "Throughput", "MiB/s"],
+  ["p95ms", "p95 latency", "ms"]
+];
+let selected = 100;
+let state = {rows:[]};
+let initialized = false;
+let timer;
+let pending = false;
+const format = value => value == null ? "—" : value.toLocaleString("en-US", {maximumFractionDigits:2});
+const find = (engine, n) => state.rows.find(row => row.engine === engine && row.clients === n);
+
+// Each chart uses a linear horizontal scale shared by the four tested loads.
+// Keep the same client count selected across all three panels.
+const x = count => 52 + (count - 1) * 264 / 99;
+function inspect(count) {
+  pinned = true;
+  if (selected !== count) {
+    selected = count;
+    renderCharts();
+  }
+}
+buttons.forEach((button,i) => button.onclick = () => inspect(clients[i]));
+for (const [key, title, unit] of metrics) {
+  const figure = document.createElement("figure");
+  figure.id = key;
+  figure.innerHTML = `
+    <figcaption>${title} <small>(${unit})</small></figcaption>
+    <div class="values">
+      <div><span class="series">Blood</span><strong>—</strong></div>
+      <div><span class="series python">Python</span><strong>—</strong></div>
+    </div>
+    <p class="ratio"></p>
+    <svg class="plot" viewBox="0 0 340 176" role="img" aria-label="${title} by client count"></svg>`;
+  const svg = figure.querySelector("svg");
+  function pick(event) {
+    const rect = svg.getBoundingClientRect();
+    const point = (event.clientX - rect.left) * 340 / rect.width;
+    const distance = n => Math.abs(x(n) - point);
+    inspect(clients.reduce((a,b) => distance(a) < distance(b) ? a : b));
+  }
+  svg.onpointermove = pick;
+  svg.onclick = pick;
+  el("plots").append(figure);
+}
+
+function draw(svg, key) {
+  const max = Math.max(0, ...state.rows.map(row => row[key]));
+  // Round the top to a useful interval while preserving a true zero baseline.
+  const scale = 10 ** Math.floor(Math.log10(max || 1));
+  const top = Math.ceil(max / scale * 2) * scale / 2;
+  const y = value => 144 - value / (top || 1) * 132;
+  let chart = "";
+  for (let i = 0; i <= 4; i++) {
+    const at = 144 - i * 33;
+    chart += `<path class="tick" d="M52 ${at}H316"/>`;
+    if (top) chart += `<text x="44" y="${at+4}" text-anchor="end">${format(top*i/4)}</text>`;
+  }
+  chart += `<path class="guide" d="M${x(selected)} 12V144"/>`;
+  for (const n of clients) {
+    chart += `<text x="${x(n)}" y="166" text-anchor="middle" font-weight="${n === selected ? 700 : 400}">${n}</text>`;
+  }
+  for (const engine of engines) {
+    let path = "", points = "", join = false;
+    for (const n of clients) {
+      const row = find(engine, n);
+      if (!row) { join = false; continue; }
+      const cx = x(n), cy = y(row[key]), r = selected === n ? 6 : 4;
+      path += `${join ? "L" : "M"}${cx} ${cy}`;
+      join = true;
+      points += engine === "blood"
+        ? `<circle cx="${cx}" cy="${cy}" r="${r}"/>`
+        : `<rect x="${cx-r}" y="${cy-r}" width="${2*r}" height="${2*r}"/>`;
+    }
+    if (path) chart += `<g class="${engine}"><path class="line" stroke="currentColor" d="${path}"/>
+      <g class="point" fill="currentColor">${points}</g></g>`;
+  }
+  svg.innerHTML = chart;
+}
+
+function comparison(blood, python, key) {
+  if (!blood || !python) return state.running ? "Collecting samples…" : "No paired measurements";
+  if (key === "mibps") return format(blood.mibps / python.mibps) + "× Python throughput";
+  const change = (blood[key] / python[key] - 1) * 100;
+  if (Math.abs(change) < .01) return "Within 0.01% of Python";
+  return format(Math.abs(change)) + "% " + (change < 0 ? "below" : "above") + " Python";
+}
+
+function renderCharts() {
+  buttons.forEach((button,i) => button.setAttribute("aria-pressed", clients[i] === selected));
+  const [blood, python] = engines.map(engine => find(engine, selected));
+  for (const [key] of metrics) {
+    const figure = el(key);
+    figure.querySelectorAll("strong").forEach((node,i) => {
+      node.textContent = format([blood,python][i]?.[key]);
+    });
+    figure.querySelector(".ratio").textContent = comparison(blood, python, key);
+    draw(figure.querySelector(".plot"), key);
+  }
+  const label = selected === 1 ? "1 client" : selected + " clients";
+  let note = "Waiting for both parsers at " + label + ".";
+  if (blood && python) {
+    const ratio = blood.mibps / python.mibps;
+    const counts = format(blood.requests) + " Blood and " + format(python.requests) + " Python requests.";
+    note = "At " + label + ", " + counts;
+    if (Math.min(blood.rounds,python.rounds) === state.rounds) {
+      note += ratio >= 10 ? " Blood reached the 10× throughput target." : " Blood fell short of the 10× throughput target.";
+    } else note += " Partial results.";
+  }
+  if (el("target").textContent !== note) el("target").textContent = note;
+}
+
+function controls() {
+  for (const cell of document.querySelectorAll("#heat button")) cell.disabled = pending || state.running;
+  for (const id of ["sample", "start", "chunk", "profile"]) el(id).disabled = pending || state.running;
+}
+
+function display(next) {
+  // Move with incoming results unless the reader has picked a particular load.
+  if (!initialized || next.running || state.running) {
+    el("profile").value = next.profile;
+    el("chunk").value = next.chunk;
+  }
+  if (!pinned) selected = next.rows.at(-1)?.clients || 1;
+  initialized = true;
+  state = next;
+  const scenario = state.profile === "batch" ? "1,024 small files" : state.profile === "fields" ? "1,024 form parts" : "Single file";
+  el("subject").textContent = scenario + " / " + state.chunk / 1024 + " KiB reads";
+  const message = el("message");
+  message.className = state.error ? "error" : "";
+  message.textContent = state.error || (state.running
+    ? Math.floor(100 * state.progress) + "% complete / " + state.active
+    : state.rows.length ? (state.recorded ? "Recorded sample" : "Completed run") +
+      " / " + state.workers + " workers per parser / " + state.rounds + " rounds per load"
+    : "Choose a request body and read size to start.");
+  el("track").classList.toggle("running",state.running);
+  el("progress").style.transform = "scaleX(" + (state.running ? state.progress : 0) + ")";
+  controls();
+  renderCharts();
+}
+
+let pinned = false;
+// One request at a time. Do not let an old poll overwrite a newly started run.
+let generation = 0;
+async function refresh(action = "poll") {
+  const sample = action === "sample";
+  const id = ++generation;
+  clearTimeout(timer);
+  try {
+    const profile = el("profile").value;
+    const chunk = Number(el("chunk").value);
+    const path = sample ? "/load/recorded/" + profile + "-" + chunk + ".json" : "/load/state";
+    if (action !== "poll") {
+      pending = true;
+      controls();
+      el("message").textContent = "Loading recorded sample…";
+    }
+    if (action === "start") {
+      pinned = false;
+      el("message").textContent = "Starting workers…";
+      const response = await fetch("/load/run", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({profile, chunk})
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw Error(data.error || "Unable to start the test.");
+      }
+    }
+    const response = await fetch(path, {cache:"no-store"});
+    if (!response.ok) throw Error(sample ? "This sample is unavailable. Try a live test." : "The test server is unavailable.");
+    const next = await response.json();
+    if (id !== generation) return;
+    pending = false;
+    if (sample) next.recorded = true;
+    el("download").href = sample ? path : "/load/data";
+    display(next);
+    if (state.running) timer = setTimeout(refresh, 400);
+  } catch (error) {
+    if (id !== generation) return;
+    pending = false;
+    controls();
+    el("message").className = "error";
+    if (sample) {
+      el("message").textContent = error.message;
+      return;
+    }
+    el("message").textContent = error.message + " Retrying the status check…";
+    timer = setTimeout(refresh, 3000);
+  }
+}
+el("sample").onclick = () => refresh("sample");
+el("settings").onsubmit = event => { event.preventDefault(); refresh("start"); };
+// The matrix stays fixed while a live run updates the plots above it.
+async function matrix() {
+  const response = await fetch("/load/matrix");
+  if (!response.ok) return;
+  const {samples, repeats} = await response.json();
+  const names = {binary:"Single file", fields:"Form fields", batch:"File batch"};
+  function speed(sample, n) {
+    const value = engine => sample.rows.find(r => r.clients === n && r.engine === engine).mibps;
+    return value("blood") / value("python");
+  }
+  for (const sample of samples) {
+    const tr = el("heat").insertRow();
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    heading.textContent = names[sample.profile] + " / " + sample.chunk / 1024 + " KiB";
+    tr.append(heading);
+    for (const n of clients) {
+      const ratio = speed(sample,n);
+      const button = document.createElement("button");
+      button.style.setProperty("--heat", Math.min(ratio*4,40)+"%");
+      button.classList.toggle("hot",ratio >= 10);
+      button.textContent = format(ratio)+"×";
+      button.setAttribute("aria-label", heading.textContent+", "+n+" clients, "+button.textContent);
+      button.onclick = () => {
+        el("profile").value = sample.profile;
+        el("chunk").value = sample.chunk;
+        pinned = true;
+        selected = n;
+        refresh("sample");
+        el("subject").scrollIntoView({block:"start"});
+      };
+      tr.insertCell().append(button);
+    }
+  }
+  el("repeat").textContent = "Repeat checks at the same settings. " + repeats.map(run => {
+    const count = run.profile === "fields" ? 10 : 100;
+    return names[run.profile] + " / " + run.chunk/1024 + " KiB at " + count + " clients reached " + format(speed(run,count)) + "×.";
+  }).join(" ");
+  el("matrix").hidden = false;
+  controls();
+}
+matrix().catch(() => { el("matrix").hidden = true; });
+renderCharts();
+if (location.hash === "#batch") {
+  el("profile").value = "batch";
+  el("chunk").value = "4096";
+  refresh("sample");
+} else refresh();
+</script>
+</html>
