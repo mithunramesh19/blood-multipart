@@ -10,10 +10,10 @@ from search.lexical import fuse, retrieve
 
 
 class Ranking:
-    def __init__(self, docs, layout, model=None):
+    def __init__(self, docs, layout, model=None, *, splitter=split):
         overlap, headings = SPLITS[layout]
         self.rows = [(i, a, text[a:b]) for i, text in enumerate(docs)
-                     for a, b in split(text, 128, overlap, headings)]
+                     for a, b in splitter(text, 128, overlap, headings)]
         self.model = model
         if model is not None:
             self.vectors = embed(model, [text for _, _, text in self.rows])

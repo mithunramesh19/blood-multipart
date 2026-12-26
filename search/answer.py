@@ -10,7 +10,7 @@ from starlette import formparsers
 
 from formats.ingest import envelope, ingest
 from native import MultipartParser
-from search.heldout import corpus
+from search.heldout import corpus, split
 from search.ranking import Ranking
 from search.reader import Reader
 
@@ -27,7 +27,7 @@ def validate_citation(docs, hits, prediction):
 
 
 
-async def ask(parser, body, docs, case, reader):
+async def ask(parser, body, docs, case, reader, *, splitter=split):
     async def chunks():
         for pos in range(0, len(body), 65536):
             yield body[pos:pos + 65536]
@@ -44,7 +44,7 @@ async def ask(parser, body, docs, case, reader):
         if received != docs:
             raise ValueError("Changed upload")
         uploaded = perf_counter()
-    with closing(Ranking(received, "both")) as index:
+    with closing(Ranking(received, "both", splitter=splitter)) as index:
         hits = index.results(case["question"])["bm25"]
     retrieved = perf_counter()
     prediction = reader.answer(case["question"], hits)
