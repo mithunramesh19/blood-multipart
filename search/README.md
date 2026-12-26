@@ -115,3 +115,5 @@ word scanner a better optimization candidate than the index append.
 [Compare sequential and bounded concurrent uploads](BURSTS.md).
 
 [Paired passage scanner optimization](SCANNERS.md).
+
+[Check retrieval against repository documentation](QUALITY.md).

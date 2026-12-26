@@ -10,9 +10,9 @@ class Index:
         self.model = model
         self.documents = []
 
-    def add(self, name, text):
+    def add(self, name, text, *, words=128):
         start = perf_counter_ns()
-        spans = list(passages(text))
+        spans = list(passages(text, words))
         texts = [text[a:b] for a, b in spans]
         chunked = perf_counter_ns()
         vectors = embed(self.model, texts)
