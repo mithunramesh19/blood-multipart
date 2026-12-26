@@ -1,0 +1,32 @@
+name: blood-framework
+
+# One immutable build per comparison. Keep the default writable filesystem
+# so Starlette can spill uploads over 1 MiB to disk in either worker.
+x-worker: &worker
+  image: blood-framework:local
+  platform: linux/amd64
+  pull_policy: never
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+    start_period: 10s
+    start_interval: 1s
+    interval: 1m
+    timeout: 5s
+    retries: 3
+
+services:
+  python:
+    <<: *worker
+    build:
+      context: ..
+      dockerfile: framework/Dockerfile
+    environment:
+      PARSER: python
+    ports:
+      - "127.0.0.1:8111:8000"
+  blood:
+    <<: *worker
+    environment:
+      PARSER: blood
+    ports:
+      - "127.0.0.1:8112:8000"
