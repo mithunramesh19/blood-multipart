@@ -1,4 +1,4 @@
-namespace multipart
+namespace app
 
 // The benchmark client sends only fixed-length, single-request connections.
 // Require its exact media type and boundary. Zero means unsupported framing.
@@ -55,7 +55,10 @@ priv fn count_upload(fd: std.os.Fd, size: u64, mut buf: std.bytes.Bytes) -> Opti
     }
     if buf.len() > length { return .None }
     let left = length - buf.len()
-    let parser = Parser.new("upload-demo")
+    let parser = match multipart.Parser.new("upload-demo") {
+        .Some(p) => p,
+        .None => return .None,
+    }
     let total: u64 = 0
     while true {
         let at: u64 = 0

@@ -1,0 +1,37 @@
+namespace app
+
+// Exercise the public package exactly as an application with no I/O would.
+test "boundary validation is part of the library" {
+    assert multipart.Parser.new("") is .None
+    assert multipart.Parser.new("a\rb") is .None
+    assert multipart.Parser.new("a\nb") is .None
+    let boundary = std.bytes.Bytes.zeroed(256)
+    assert multipart.Parser.new(boundary) is .Some(_)
+    boundary.push_byte('x')
+    assert multipart.Parser.new(boundary) is .None
+}
+
+test "a split closing delimiter cannot leak into file data" {
+    let parser = match multipart.Parser.new("edge") {
+        .Some(p) => p,
+        .None => { assert false; return },
+    }
+    let buf = std.bytes.Bytes.with_capacity(64)
+    buf.push_str("--edge\r\nName:  bytes\r\n\r\nabc\r\n--edge-")
+    assert parser.step(buf) is .Begin
+    buf.consume(parser.used)
+    assert parser.step(buf) is .Header
+    assert std.bytes.cmp(buf.view_range(0, parser.colon), "Name") is .Equal
+    assert std.bytes.cmp(buf.view_range(parser.value_start, parser.used - 2), "bytes") is .Equal
+    buf.consume(parser.used)
+    assert parser.step(buf) is .HeadersDone
+    buf.consume(parser.used)
+    assert parser.step(buf) is .Data
+    assert parser.used == 3
+    buf.consume(parser.used)
+    assert parser.step(buf) is .More
+    assert !parser.finished()
+    buf.push_str("-")
+    assert parser.step(buf) is .Close
+    assert parser.finished()
+}

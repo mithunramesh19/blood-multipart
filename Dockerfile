@@ -12,8 +12,10 @@ COPY parity/requirements.txt .
 RUN --mount=type=secret,id=ca,target=/tmp/ca.pem \
     if test -f /tmp/ca.pem; then export PIP_CERT=/tmp/ca.pem; fi && \
     pip install --no-cache-dir --require-hashes -r requirements.txt
-COPY package.blood *.blood ./
-RUN blood test && blood build --release -o blood-multipart
+COPY workspace.blood ./
+COPY pkg/ pkg/
+COPY app/ app/
+RUN blood check && blood test && blood build app.main --release -o blood-multipart
 
 # Ship only the compiler output, Python reference and measurement tools.
 FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f

@@ -1,24 +1,8 @@
-namespace multipart
-
-test "a split closing delimiter cannot leak into file data" {
-    let parser = Parser.new("edge")
-    let buf = std.bytes.Bytes.with_capacity(32)
-    buf.push_str("--edge\r\n\r\nabc\r\n--edge-")
-    assert parser.step(buf) is .Begin
-    buf.consume(parser.used)
-    assert parser.step(buf) is .HeadersDone
-    buf.consume(parser.used)
-    assert parser.step(buf) is .Data
-    assert parser.used == 3
-    buf.consume(parser.used)
-    assert parser.step(buf) is .More
-    buf.push_str("-")
-    assert parser.step(buf) is .Close
-}
+namespace app
 
 // Raw mode is a streaming sink for the benchmark. Trace mode preserves
 // metadata and hex-encodes arbitrary binary data for the parity harness.
-priv fn emit(event: Event, p: Parser, d: [u8], raw: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn emit(event: multipart.Event, p: multipart.Parser, d: [u8], raw: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if raw {
         if event is .Data { std.sys.Stdio.write_out(d[..p.used])? }
         return
@@ -39,11 +23,10 @@ priv fn emit(event: Event, p: Parser, d: [u8], raw: bool) needs { std.sys.Stdio 
 }
 
 priv fn stream(boundary: [u8], size: u64, raw: bool) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
-    if boundary.len == 0 || boundary.len > 256 { return 2 }
-    for c in boundary {
-        if c == '\r' || c == '\n' { return 2 }
+    let parser = match multipart.Parser.new(boundary) {
+        .Some(p) => p,
+        .None => return 2,
     }
-    let parser = Parser.new(boundary)
     let buf = std.bytes.Bytes.with_capacity(size + 4226)
     while std.sys.Stdio.read_in_max(mut buf, size)? > 0 {
         // Advance by index. Compact only once per read, even for tiny parts.

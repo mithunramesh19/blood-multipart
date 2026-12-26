@@ -13,16 +13,22 @@ pub struct Parser {
     priv phase: Phase = .Start
     priv between: bool = false
     priv count: u64 = 0
-    used: u64 = 0
-    colon: u64 = 0
-    value_start: u64 = 0
+    pub used: u64 = 0
+    pub colon: u64 = 0
+    pub value_start: u64 = 0
 }
 
-pub fn Parser.new(boundary: [u8]) -> Parser {
+/// Accept the boundary parameter without the delimiter's two leading hyphens.
+/// Empty, overlong and line-breaking values cannot form a parser.
+pub fn Parser.new(boundary: [u8]) -> Option<Parser> {
+    if boundary.len == 0 || boundary.len > 256 { return .None }
+    for c in boundary {
+        if c == '\r' || c == '\n' { return .None }
+    }
     let marker = std.bytes.Bytes.with_capacity(260)
     marker.push_str("\r\n--")
     marker.push_bytes(boundary)
-    Parser { marker: move marker }
+    .Some(Parser { marker: move marker })
 }
 
 priv fn token(c: u8) -> bool {

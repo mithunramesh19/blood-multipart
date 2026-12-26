@@ -1,0 +1,23 @@
+## User impact
+
+What triggers the problem? Who sees it? What changes for them?
+
+## Decision record
+
+Repeat this section for each independent decision. Split unrelated work.
+
+- What did we choose, and which constraint drove it?
+- Which alternative did we compare under the same conditions? What benefit did we gain and what did we give up?
+- Which primary sources, versions, raw results or code paths support the choice?
+- What assumptions can a reviewer test? Which risks or alternatives remain unexplored?
+
+## How to verify
+
+List prerequisites, exact commands and expected results. Include an edge case
+that should fail. Link the raw run and variability for performance claims.
+Attach a screenshot or recording for interface changes.
+
+## Dependencies and reversal
+
+Name prerequisite changes. What observation would reverse this choice?
+How can we roll back safely?

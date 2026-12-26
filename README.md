@@ -1,5 +1,14 @@
 # Blood Multipart
 
+The [Blood library](pkg/multipart/) parses streaming multipart requests.
+[Use the API](PARSER.md) or [review the product scope](PRODUCT.md).
+The CLI, HTTP workers and dashboards demonstrate and test the library.
+They are separate from its dependencies.
+
+For the controlled 500-file comparison, open
+[the folder experiment](http://127.0.0.1:3000/load#folder) after starting Docker.
+The 1,024-file case exceeds Starlette’s default file limit.
+
 A browser wraps even a single file in a multipart envelope. A receiver must
 separate headers and delimiters from the file, including when a network read
 cuts a delimiter in half. This experiment ports the streaming callback behavior
