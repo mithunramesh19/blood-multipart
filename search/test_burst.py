@@ -22,3 +22,17 @@ class BurstTests(unittest.TestCase):
     def test_invalid_batch_fails(self):
         with self.assertRaises(ValueError):
             burst(self.model, self.body[:-8], self.docs, 2, requests=2)
+
+    def test_missing_or_out_of_order_samples_fail(self):
+        import json
+        from pathlib import Path
+        from search.burst_report import summarize
+
+        rows = list(map(json.loads, Path(__file__).with_name("bursts.jsonl").read_text().splitlines()))
+        with self.assertRaises(ValueError):
+            summarize(rows[:-1])
+        with self.assertRaises(ValueError):
+            summarize(rows[::-1][1:] + rows[:1])
+        rows[0]["requests"][0]["validated_ms"] = 0
+        with self.assertRaises(ValueError):
+            summarize(rows)

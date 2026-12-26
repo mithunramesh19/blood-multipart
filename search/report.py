@@ -23,6 +23,8 @@ def summarize(rows):
             if [s["passages"] for s in r.get("stages", [])] != [256, 2048]:
                 raise ValueError("Missing passages")
             for key in ("chunk_ms", "embed_ms", "index_ms"):
+                if any(s[key] < 0 for s in r["stages"]):
+                    raise ValueError("Negative document duration")
                 r[key] = sum(s[key] for s in r["stages"])
             values = [r[k] for k in ("chunk_ms", "embed_ms", "index_ms", "query_ms", "other_ms")]
             if min(values) < 0 or not isclose(sum(values), r["searchable_ms"]):

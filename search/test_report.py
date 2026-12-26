@@ -18,3 +18,11 @@ class ReportTests(unittest.TestCase):
                             [dict(rows[0], private_ms=0), *rows[1:]]):
                 with self.assertRaises(ValueError):
                     summarize(invalid)
+
+    def test_negative_stage_cannot_be_hidden_in_sum(self):
+        rows = list(map(json.loads, Path(__file__).with_name("stages.jsonl").read_text().splitlines()))
+        first, second = rows[0]["stages"]
+        second["chunk_ms"] += first["chunk_ms"] + 1
+        first["chunk_ms"] = -1
+        with self.assertRaises(ValueError), redirect_stdout(StringIO()):
+            summarize(rows)
