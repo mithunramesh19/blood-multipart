@@ -54,7 +54,8 @@ is the median direct/grouped ratio within pairs.
 CI checks partial and exact groups, oversized messages and a synthetic ASGI
 disconnect that discards pending bytes. Both real Gradio paths return HTTP
 413 for a single file one byte above 2 MiB without leaving a file behind.
-Disconnect cleanup inside Gradio remains untested.
+[Interrupting Gradio itself](DISCONNECT.md) left temporary files on all four
+paths. The follow-up tests scoped cleanup.
 
 The wrapper accumulates at most 64 KiB of content before converting it to
 bytes. It can hold a pending input message and passes large messages through

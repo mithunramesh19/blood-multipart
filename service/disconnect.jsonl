@@ -1,0 +1,24 @@
+{"parser": "python", "grouped": false, "cleanup": false, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": [131329]}
+{"parser": "python", "grouped": false, "cleanup": false, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": [65664, 65665]}
+{"parser": "python", "grouped": false, "cleanup": false, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}
+{"parser": "python", "grouped": false, "cleanup": true, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": []}
+{"parser": "python", "grouped": false, "cleanup": true, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": []}
+{"parser": "python", "grouped": false, "cleanup": true, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}
+{"parser": "python", "grouped": true, "cleanup": false, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": [130991]}
+{"parser": "python", "grouped": true, "cleanup": false, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": [65244, 65664]}
+{"parser": "python", "grouped": true, "cleanup": false, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}
+{"parser": "python", "grouped": true, "cleanup": true, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": []}
+{"parser": "python", "grouped": true, "cleanup": true, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": []}
+{"parser": "python", "grouped": true, "cleanup": true, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}
+{"parser": "blood", "grouped": false, "cleanup": false, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": [131329]}
+{"parser": "blood", "grouped": false, "cleanup": false, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": [65664, 65665]}
+{"parser": "blood", "grouped": false, "cleanup": false, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}
+{"parser": "blood", "grouped": false, "cleanup": true, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": []}
+{"parser": "blood", "grouped": false, "cleanup": true, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": []}
+{"parser": "blood", "grouped": false, "cleanup": true, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}
+{"parser": "blood", "grouped": true, "cleanup": false, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": [130991]}
+{"parser": "blood", "grouped": true, "cleanup": false, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": [65244, 65664]}
+{"parser": "blood", "grouped": true, "cleanup": false, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}
+{"parser": "blood", "grouped": true, "cleanup": true, "event": "disconnect", "outcome": "ClientDisconnect", "new_file_bytes": []}
+{"parser": "blood", "grouped": true, "cleanup": true, "event": "cancel", "outcome": "CancelledError", "new_file_bytes": []}
+{"parser": "blood", "grouped": true, "cleanup": true, "event": "complete", "outcome": "HTTP 200", "new_file_bytes": [65664, 65665]}

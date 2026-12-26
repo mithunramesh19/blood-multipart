@@ -20,6 +20,8 @@ sh search/squad.sh
 bash lab/check.sh local
 ```
 
+Run `sh native/build.sh` first when running individual checks without the local command.
+
 The service checks install pinned Gradio dependencies in a temporary
 environment. The database checks start a temporary PostgreSQL instance
 without a TCP listener. The local command needs network access for package
@@ -36,6 +38,7 @@ The individual guides include full benchmark commands and raw results.
 | [Gradio](../service/README.md) | Blood plugs into the existing handler. Its performance depends on incoming read size. |
 | [SQL publication](../search/PUBLISH.md) | The bridge supplies completion events. Database transactions prevent partial reads. Blood lost all four large-body timings. |
 | [Read grouping](../service/COALESCE.md) | Both parsers benefited. The larger improvement came from grouping at the application boundary. |
+| [Interruptions](../service/DISCONNECT.md) | The Gradio integration must clean up files with either parser. Blood alone cannot do it. |
 
 These are separate experiments. The Gradio upload handler does not call the
 database experiment. The TCP driver does not invoke Gradio. Each clock ends
