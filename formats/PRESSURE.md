@@ -1,5 +1,7 @@
 # How many uploads should run at once?
 
+![Two and eight workers compared on throughput and service latency](pressure.png)
+
 **Start with two threads for the next streaming experiment.** At two threads,
 Blood delivered 1.58× the Python parser's median throughput with the same
 streaming SHA-256 sink. Blood finished the burst's 95th percentile upload
