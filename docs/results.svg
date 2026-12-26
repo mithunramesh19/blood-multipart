@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 410" role="img" aria-label="Peak process memory and effective throughput on two uploads">
+<rect width="880" height="410" fill="#faf9f6"/>
+<style>text{font:18px Arial,sans-serif;fill:#201d1a}.head{font:bold 32px Georgia,serif}.label{font-weight:bold}</style>
+<text x="32" y="54" class="head">Same files, different process costs</text>
+<text x="210" y="102" class="label">Peak memory (MiB)</text>
+<text x="550" y="102" class="label">Throughput (MiB/s)</text>
+<text x="32" y="150" class="label">1 MiB</text>
+<text x="125" y="150">Blood</text>
+<rect x="210" y="133" width="200" height="18" fill="#e8e5de"/><rect x="210" y="133" width="29.520" height="18" fill="#b3202b"/><text x="424" y="150">2.07</text>
+<rect x="550" y="133" width="200" height="18" fill="#e8e5de"/><rect x="550" y="133" width="28.249" height="18" fill="#b3202b"/><text x="764" y="150">423.73</text>
+<text x="125" y="198">Python</text>
+<rect x="210" y="181" width="200" height="18" fill="#e8e5de"/><rect x="210" y="181" width="192.188" height="18" fill="#514c48"/><text x="424" y="198">13.45</text>
+<rect x="550" y="181" width="200" height="18" fill="#e8e5de"/><rect x="550" y="181" width="1.179" height="18" fill="#514c48"/><text x="764" y="198">17.68</text>
+<text x="32" y="270" class="label">64 MiB</text>
+<text x="125" y="270">Blood</text>
+<rect x="210" y="253" width="200" height="18" fill="#e8e5de"/><rect x="210" y="253" width="29.520" height="18" fill="#b3202b"/><text x="424" y="270">2.07</text>
+<rect x="550" y="253" width="200" height="18" fill="#e8e5de"/><rect x="550" y="253" width="191.760" height="18" fill="#b3202b"/><text x="764" y="270">2,876.40</text>
+<text x="125" y="318">Python</text>
+<rect x="210" y="301" width="200" height="18" fill="#e8e5de"/><rect x="210" y="301" width="190.179" height="18" fill="#514c48"/><text x="424" y="318">13.31</text>
+<rect x="550" y="301" width="200" height="18" fill="#e8e5de"/><rect x="550" y="301" width="36.788" height="18" fill="#514c48"/><text x="764" y="318">551.82</text>
+<text x="32" y="380">Five fresh processes per file and parser. Timing includes startup. Both hashes matched.</text></svg>
