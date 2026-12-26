@@ -1,5 +1,7 @@
 # Can a different text index speed up rebuilds?
 
+![Build latency and top-three retrieval quality](databases.png)
+
 The [snapshot experiment](POLICY.md) pays to rebuild every changed
 collection. Before implementing another index, compare local alternatives
 with the same 2,650 passages from [the two SQuAD volumes](HELDOUT.md).
