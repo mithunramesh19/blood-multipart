@@ -46,6 +46,8 @@ def main():
             corpus = db.execute("SELECT path, start, body FROM docs ORDER BY rowid").fetchall()
             vectors = embed(model, [text for _, _, text in corpus])
             for question, source, evidence in CASES:
+                if not any(path == source and evidence in text for path, _, text in corpus):
+                    raise ValueError(f"Evidence absent from passages for {question}")
                 query, = embed(model, [question])
                 order = (-(vectors @ query)).argsort(kind="stable")
                 dense = [corpus[i] for i in order]

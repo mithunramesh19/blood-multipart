@@ -15,7 +15,7 @@ CASES = [
      "backpressure, total byte and part limits"),
     ("Which native interface permissions does the adapter need?", "native/README.md",
      "Only this adapter gets FFI permissions"),
-    ("How many file bytes arrive before Markdown extraction starts?", "formats/STAGES.md",
+    ("How many wire bytes have arrived when the first Markdown text is delivered?", "formats/STAGES.md",
      "327,680 of 2,359,463"),
 ]
 

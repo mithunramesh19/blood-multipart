@@ -18,3 +18,15 @@ class LexicalTests(unittest.TestCase):
     def test_fusion_rewards_agreement(self):
         from search.lexical import fuse
         self.assertEqual(fuse(["a", "c"], ["b", "c"]), ["c", "a", "b"])
+
+    def test_saved_vector_rankings_match_original_index(self):
+        import json
+        root = Path(__file__).parent
+        original = list(map(json.loads, (root / "quality.jsonl").read_text().splitlines()))
+        rows = list(map(json.loads, (root / "lexical.jsonl").read_text().splitlines()))
+        self.assertEqual(len(rows), 54)
+        for ref, row in zip(original, rows[::3], strict=True):
+            self.assertEqual(row["method"], "vector")
+            self.assertEqual(row["question"], ref["question"])
+            self.assertEqual(row["hits"][0], [ref["source"], ref["offset"]])
+            self.assertEqual(row["evidence_rank"] == 1, ref["evidence"])
