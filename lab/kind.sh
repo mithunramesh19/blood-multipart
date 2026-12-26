@@ -4,6 +4,7 @@ set -euo pipefail
 out=$(mktemp -d)
 name="blood-${out##*.}"
 name=${name,,}
+export KIND_EXPERIMENTAL_PROVIDER=docker
 export KUBECONFIG="$out/config"
 echo "Run directory $out"
 for tool in docker kind kubectl; do command -v "$tool"; done
