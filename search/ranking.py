@@ -9,6 +9,13 @@ from search.heldout import corpus, split, SPLITS
 from search.lexical import fuse, retrieve
 
 
+def open_fts():
+    db = sqlite3.connect(":memory:")
+    db.execute("""CREATE VIRTUAL TABLE docs USING fts5(
+        path UNINDEXED, start UNINDEXED, body, tokenize='porter unicode61')""")
+    return db
+
+
 class Ranking:
     def __init__(self, docs, layout, model=None, *, splitter=split):
         overlap, headings = SPLITS[layout]
@@ -17,9 +24,7 @@ class Ranking:
         self.model = model
         if model is not None:
             self.vectors = embed(model, [text for _, _, text in self.rows])
-        self.db = sqlite3.connect(":memory:")
-        self.db.execute("""CREATE VIRTUAL TABLE docs USING fts5(
-            path UNINDEXED, start UNINDEXED, body, tokenize='porter unicode61')""")
+        self.db = open_fts()
         self.db.executemany("INSERT INTO docs VALUES (?, ?, ?)", self.rows)
         self.db.commit()
 

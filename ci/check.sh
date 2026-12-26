@@ -23,6 +23,8 @@ for parser in python blood; do
     python -m unittest framework.test_app formats.test_ingest formats.test_burst
     python -m unittest discover -s search
 done
+# Rebuild and refresh must return identical source spans with either splitter.
+python -m search.reuse --smoke
 python -m search.rank_report search/dev.jsonl search/test.jsonl
 python -m search.answer_report < search/answers.jsonl
 python -m search.cross_report < search/crossed.jsonl
