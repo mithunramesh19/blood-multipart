@@ -7,6 +7,8 @@ time includes startup and GNU time. Peak RSS is the largest parser process
 sample, excluding the server, network, spool and verification passes.
 """
 
+import asyncio
+import copy
 import hashlib
 import json
 import re
@@ -20,6 +22,7 @@ from pathlib import Path
 from python_multipart.multipart import parse_options_header
 
 import bench
+import loadtest
 
 MAX_FILE = 128 * 1024 * 1024
 MAX_BODY = MAX_FILE + 8192
@@ -90,6 +93,51 @@ class VerificationError(Exception):
     """The parsers did not extract exactly the framed file."""
 
 
+# Each publication swaps a complete snapshot. HTTP readers never traverse a
+# mutable trial list while the load thread appends the next latency sample.
+def recorded():
+    path = Path("results/binary-65536.json")
+    if path.exists():
+        return {**json.loads(path.read_text()), "recorded": True}
+    return {**loadtest.initial("binary", 65536), "running": False, "active": "Ready"}
+
+
+snapshot = recorded()
+
+
+def matrix_data():
+    def read(folder):
+        rows = []
+        for profile in ("binary", "fields", "batch"):
+            for chunk in (65536, 4096):
+                path = folder / f"{profile}-{chunk}.json"
+                if path.exists():
+                    run = json.loads(path.read_text())
+                    rows.append(dict(profile=profile, chunk=chunk, rows=run["rows"]))
+        return rows
+
+    return dict(samples=read(Path("results")), repeats=read(Path("results/repeat")))
+
+
+matrix = matrix_data()
+
+
+def publish(state):
+    global snapshot
+    snapshot = copy.deepcopy(state)
+
+
+def background(profile, chunk, lock):
+    try:
+        asyncio.run(loadtest.run(profile, chunk, publish))
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        publish({**snapshot, "running": False, "active": "Stopped", "error": str(exc)})
+    finally:
+        lock.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 30
     measuring = threading.Lock()
@@ -105,15 +153,31 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        sample = re.fullmatch(r"/load/recorded/((?:binary|fields|batch)-(?:65536|4096)\.json)", self.path)
+        if sample:
+            path = Path("results") / sample[1]
+            if path.is_file():
+                return self.reply(200, path.read_bytes())
+            return self.reply(404, {"error": "Sample unavailable."})
+        if self.path == "/load/matrix":
+            return self.reply(200, matrix)
+        if self.path == "/load":
+            return self.reply(200, Path("load.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/load/state":
+            return self.reply(200, {k: v for k, v in snapshot.items() if k != "trials"})
+        if self.path == "/load/data":
+            return self.reply(200, snapshot)
         if self.path != "/":
             return self.reply(404, {"error": "Unknown path."})
         self.reply(200, Path("index.html").read_bytes(), "text/html; charset=utf-8")
 
     def do_POST(self):
-        if self.path != "/upload":
+        if self.path not in ("/upload", "/load/run"):
             return self.reply(404, {"error": "Unknown path."})
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
             return self.reply(403, {"error": "Open the demo directly."})
+        if self.path == "/load/run":
+            return self.start_load()
         # Browsers may open idle connections. Handle those independently,
         # but never let two benchmarks compete or spool files concurrently.
         if not self.measuring.acquire(blocking=False):
@@ -122,6 +186,24 @@ class Handler(BaseHTTPRequestHandler):
             self.upload()
         finally:
             self.measuring.release()
+
+    def start_load(self):
+        # Only allow the two fixed, local workloads. Never accept target URLs.
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 256 or self.headers.get_content_type() != "application/json":
+                raise ValueError
+            options = json.loads(self.rfile.read(length))
+            profile, chunk = options["profile"], options["chunk"]
+            if profile not in ("binary", "fields", "batch") or type(chunk) is not int or chunk not in (4096, 65536):
+                raise ValueError
+        except (TypeError, ValueError, KeyError):
+            return self.reply(400, {"error": "Choose a workload and a supported read size."})
+        if not self.measuring.acquire(blocking=False):
+            return self.reply(409, {"error": "A comparison is already running."})
+        publish(loadtest.initial(profile, chunk))
+        threading.Thread(target=background, args=(profile, chunk, self.measuring), daemon=True).start()
+        self.reply(202, {"running": True})
 
     def upload(self):
         lengths = self.headers.get_all("Content-Length", [])

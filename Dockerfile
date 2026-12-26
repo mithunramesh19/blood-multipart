@@ -23,9 +23,9 @@ COPY --from=builder /usr/local/lib/python3.13/site-packages/python_multipart /us
 COPY --from=builder --chmod=755 /app/blood-multipart ./
 COPY parity parity
 COPY results results
-COPY index.html bench.py server.py test_server.py pyworker.py test_workers.py loadtest.py test_load.py ./
+COPY *.html *.py ./
 # Cache Python imports before dropping privileges so Python need not compile
 # its standard library in every worker and retain that temporary memory.
 RUN python -c "import python_multipart" && chmod -R a+rX /app
 USER 65534:65534
-CMD ["sh", "-ec", "python -m unittest discover -s parity && python -m unittest test_server test_workers test_load && python parity/check.py ./blood-multipart && python bench.py"]
+CMD ["sh", "-ec", "python -m unittest discover -s parity && python -m unittest test_server test_workers test_load test_dashboard && python parity/check.py ./blood-multipart && python bench.py"]

@@ -64,3 +64,25 @@ may also hold the file in memory for hashing.
 Upload progress measures the browser sending the multipart request. The bars
 measure separate local replays. A slow connection can dominate total latency
 even when one parser is much faster. The server is for local experiments only.
+
+## Concurrent HTTP uploads
+
+Run `docker compose up --build` and open [the concurrency lab](http://127.0.0.1:3000/load#batch).
+Choose a workload and press **Run test**. The plots update after each timed
+round. Select a point or a client count to inspect all three metrics. The
+heatmap opens recorded workloads and remains fixed during a live test.
+
+![Throughput, latency and worker memory](docs/concurrency.png)
+
+**The 10× case is a batch of small files.** At 100 concurrent clients,
+1,024 file parts per request and a 4 KiB read limit, Blood delivered 1,801
+MiB/s against Python's 174 MiB/s. A fresh run reached 1,775 and 162 MiB/s
+respectively. A single file at the same read limit reached 2,434 and
+1,017 MiB/s. More headers mean more parsing per payload byte. In the
+single-file case both workers spend more of the test moving data.
+
+The [method and raw samples](results/README.md) show every latency observation.
+This shared-host experiment measures local HTTP ingestion. A remote client,
+TLS, persistence, many more workers or a different request mix could change
+the ranking. For bulk uploads, profile client CPU and network bandwidth on
+independent hosts before investing in parser changes.
