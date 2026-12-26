@@ -60,3 +60,18 @@ class BoundaryTests(unittest.TestCase):
 
     def test_blood(self):
         check_cases(self, MultipartParser)
+
+
+class TrialTests(unittest.TestCase):
+    def test_missing_reordered_or_inconsistent_records_fail(self):
+        import json
+        from pathlib import Path
+        from native.boundary.report import validate
+
+        rows = list(map(json.loads, Path("native/boundary/run.jsonl").read_text().splitlines()))
+        validate(rows)
+        for broken in (rows[:-1], rows[::-1],
+                       [dict(rows[0], peaks={}), *rows[1:]],
+                       [dict(rows[0], median_mib_s=dict(rows[0]["median_mib_s"], state=1)), *rows[1:]]):
+            with self.assertRaises(ValueError):
+                validate(broken)

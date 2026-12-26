@@ -29,3 +29,4 @@
 30	65624a3a1c4a7a83d6432e076694146db08757a0	perf/batched-ingestion
 31	3fb3739edf3c71e6d58876244dfb5809274777aa	perf/blood-cited
 32	18dc8289ca96813d5f7dd3139e9286fead2324a3	bench/evidence-depth
+33	ffbd9eacc9a396f5ab90cb74d27aba7b7d2add02	ci/stack

@@ -23,3 +23,5 @@ python -m search.rank_report search/dev.jsonl search/test.jsonl
 python -m search.answer_report < search/answers.jsonl
 python -m search.cross_report < search/crossed.jsonl
 python -m search.cutoff --report < search/cutoff.jsonl
+# Fail on incorrect bytes or buffering, never on a noisy speed ratio.
+sh native/boundaries.sh | python -m native.boundary.report

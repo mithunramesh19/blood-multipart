@@ -83,3 +83,18 @@ Neither candidate improved retention. The counter led on the short marker
 at 16 KiB but trailed the baseline on the long marker at the same read size.
 Keep the existing parser. Repeat on isolated hardware and more varied data
 before treating a single shared-host throughput difference as durable.
+
+## What CI protects
+
+Run `python -m native.boundary.report < native/boundary/run.jsonl` after
+building the bridge. In this run the baseline led three settings, the
+explicit state seven and the counter six. Each setting counts once,
+regardless of payload size or margin. Those counts do not predict a
+particular service workload.
+
+The current-revision job checks saved medians, runs the split regressions
+and rebuilds all three versions in temporary directories. It rejects
+incomplete or reordered records, inconsistent medians and withheld payload
+beyond the possible marker prefix. Timings are reported without a speed
+threshold. Next, isolate suffix copying by feeding the 64-byte marker a
+byte at a time and tracking copied bytes separately from retained bytes.
