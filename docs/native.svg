@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" font-family="DejaVu Sans, sans-serif" fill="#242626" role="img" aria-label="235 native adapter checks. 160 matching valid uploads, 60 rejected malformed cases, 15 unfinished cases rejected at EOF.">
+<rect width="880" height="330" fill="#faf7ef"/>
+<text x="34" y="38" font-size="14" fill="#99233c" font-weight="bold">12   /   NATIVE ADAPTER</text>
+<text x="34" y="80" font-size="30" font-weight="bold">47 bodies × 5 ways to split the bytes</text>
+<path d="M34 133h549" stroke="#147466" stroke-width="36"/>
+<path d="M587 133h206" stroke="#99233c" stroke-width="36"/>
+<path d="M797 133h51" stroke="#d89829" stroke-width="36"/>
+<g font-size="28" font-weight="bold"><text x="34" y="206" fill="#147466">160 matched</text>
+<text x="342" y="206" fill="#99233c">60 rejected</text><text x="602" y="206" fill="#875100">15 unfinished</text></g>
+<g font-size="16"><text x="34" y="234">Same headers and bytes</text><text x="342" y="234">Both flagged errors</text><text x="602" y="234">Blood rejected at EOF</text>
+<path d="M34 262H846" stroke="#c9c2b7"/>
+<text x="34" y="295">Python left 15 inputs unfinished. The test requires a closing boundary for success.</text></g>
+</svg>
