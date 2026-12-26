@@ -1,5 +1,7 @@
 # Can Gradio group small reads itself?
 
+![Median Gradio request time for identical small input reads](groups.png)
+
 [The previous experiment](README.md) varied the incoming read size.
 This time **both paths receive the same 4 KiB reads**. A small
 [ASGI wrapper](coalesce.py) groups them before Gradio processes the upload.
