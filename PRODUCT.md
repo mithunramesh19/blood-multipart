@@ -1,10 +1,44 @@
-# What belongs in Blood Multipart?
+# Blood Multipart product direction
 
-A Blood service needs to accept a file larger than the memory it can spare.
-The library identifies boundaries and headers, then lets the service consume
-payload slices as soon as they are safe to release. The service can write,
-hash or reject each part. It must wait for completion before publishing an
-upload. Start with the [public contract](PARSER.md).
+**Build a native streaming multipart parser that Python developers can use
+in existing FastAPI applications.** Blood is the implementation language.
+A developer should be able to install a wheel, keep the same upload endpoint
+and use ordinary browser FormData without learning Blood or running a second
+service.
+
+This is a product goal. Today the [Blood core](pkg/multipart/) works with a
+CLI and a benchmark worker. Python supplies the reference parser and test
+harness. There is no Python or Node.js binding, published package or measured
+FastAPI speedup yet.
+
+## What success looks like
+
+A developer can switch an existing FastAPI endpoint to the native parser with
+a documented, reversible change. The same requests yield the same fields,
+files and expected errors, with any deliberate differences documented.
+Repeated end-to-end tests show a useful improvement in throughput, memory
+or latency and report regressions. A 10× result on a synthetic workload is
+a research observation, not a release criterion.
+
+## Sequence
+
+1. **Python first.** Prove that CPython can call the Blood core safely. A
+   small C ABI is a candidate. Test construction, feeding chunks, completion,
+   cancellation and cleanup. Specify who owns each buffer, how long offsets
+   remain valid and how callback failures cross the language boundary.
+   Measure the cost of each crossing before choosing per-event callbacks or
+   batches. Keep the existing parser if the adapter is the bottleneck.
+2. **FastAPI adoption.** Test a wheel in a clean environment. Compare the
+   ordinary Starlette upload path with the adapter under identical conditions.
+   Document the smallest integration change and how to revert it. Only call it
+   a drop-in replacement if existing applications pass unchanged.
+3. **Node.js next.** Reuse the core once the native interface is proven.
+   Evaluate Node-API, stream backpressure and cancellation independently.
+   Frontend frameworks already send standard HTTP multipart requests.
+4. **Later expansions.** A standalone upload service could support backends
+   without bindings, at the cost of another deployment and network hop.
+   An AI ingestion application could consume completed parts for extraction
+   and indexing. Neither is a prerequisite for the Python library.
 
 ## Product boundary
 
@@ -25,7 +59,7 @@ backpressure, total byte and part limits, safe filenames, storage and cleanup.
    validation, spooling threshold, storage, cleanup and concurrency. Record first
    completed part, event-loop delay, CPU, p99 and errors. Include files just
    below and above the spool threshold. No FastAPI gain is established yet.
-3. **Only then choose an extension boundary.** A Blood native binding keeps one
+3. **Review the binding after integration tests.** A Blood native binding keeps one
    implementation but must prove ownership, lifetime and error handling across
    Python. A Rust parser is a useful independent baseline, at the cost of another
    toolchain. A new Rust implementation would not establish Blood's contribution.
