@@ -25,6 +25,7 @@ for parser in python blood; do
 done
 # Rebuild and refresh must return identical source spans with either splitter.
 python -m search.reuse --smoke
+python -m search.policy --smoke
 python -m search.rank_report search/dev.jsonl search/test.jsonl
 python -m search.answer_report < search/answers.jsonl
 python -m search.cross_report < search/crossed.jsonl
