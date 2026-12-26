@@ -1,5 +1,7 @@
 # Does a compiler flag change multipart throughput?
 
+![Compiled size and throughput at two files](compiler.png)
+
 Keep the bridge, callbacks and [#30 fixtures](README.md#batching-native-events)
 fixed. Change only the Blood build flags. The release build remains the
 default. Use the [same Linux environment](README.md) from the repository
