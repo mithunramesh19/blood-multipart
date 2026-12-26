@@ -50,3 +50,24 @@ do not isolate a causal effect of changing the sender.
 The repeat directory contains fresh pools for the settings that first crossed
 10×. Multiple trials and repeat runs show substantial scheduling variation.
 Treat ratios as observations on these particular fixtures.
+
+## Controlled multipart series
+
+In `controlled/`, hold the concatenated payload at exactly 1 MiB of the same
+text. Split it into 1, 16, 128 or 1,024 files. Header format stays fixed,
+so total request size grows with the file count. Run `python loadtest.py one`,
+substituting `sixteen`, `medium` or `batch`. A fifth setting, `near`, takes
+the one-file case and replaces the start of every 4 KiB block with a false
+delimiter. Both parsers must preserve the false matches in the extracted bytes.
+
+The driver samples per-process Linux schedstat CPU time around each trial.
+CPU ms/MiB adds the four single-threaded workers' scheduled time and divides
+by payload MiB. It includes socket handling and parsing, excluding the
+generator. It cannot tell how much time a particular function consumed.
+p99 uses nearest rank, so at 300 requests just a few stalls can move it.
+
+At 100 clients and 4 KiB reads, Blood went from 1,861 MiB/s for one file to
+1,893 MiB/s for 1,024. Python went from 856 to 175 MiB/s. The wider gap came
+mainly from Python doing more work. Splitting files is not a speed optimization.
+At one client with 64 KiB reads, Python beat Blood in the one-file trial.
+See the raw times before drawing conclusions about a new workload.

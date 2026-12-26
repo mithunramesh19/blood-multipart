@@ -24,3 +24,21 @@ class DriverTests(unittest.TestCase):
             headers, body = request.split(b"\r\n\r\n", 1)
             self.assertIn(f"Content-Length: {len(body)}".encode(), headers)
             self.assertEqual(body.count(b"Content-Disposition:"), 1 if profile == "binary" else 1024)
+
+    def test_controlled_files_change_framing_only(self):
+        for profile, count in load.FILE_COUNTS.items():
+            request = load.fixture(profile)
+            chunks = request.split(b"--upload-demo\r\n")[1:]
+            self.assertEqual(len(chunks), count)
+            payload = b"".join(c.split(b"\r\n\r\n", 1)[1][:load.MIB // count] for c in chunks)
+            self.assertEqual(payload, b"x" * load.MIB)
+
+    def test_dense_false_boundaries_are_file_bytes(self):
+        request = load.fixture("near", 4096)
+        self.assertEqual(request.count(b"\r\n--upload-demo-X"), 256)
+
+    def test_worker_cpu_is_summed_per_payload_mib(self):
+        result = load.summary([dict(engine="python", clients=1, seconds=1,
+                                    latencyMs=list(range(1, 101)), rssMiB=10,
+                                    workerCpuSeconds=0.25)])
+        self.assertEqual((result["cpuMsPerMiB"], result["p99ms"]), (2.5, 99))
