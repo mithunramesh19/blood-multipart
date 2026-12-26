@@ -89,3 +89,25 @@ medians overlap. With four processes per parser per pass and repeated
 synthetic text, these observations cannot establish a general speed ranking.
 Most time elapsed after the first part. Profile embedding and index work
 before optimizing the parser for this workload.
+
+## Where did the time go?
+
+Run `sh search/run.sh forward > /tmp/stages.jsonl`, then
+`python -m search.report < /tmp/stages.jsonl`. The same report reads the
+[40 saved requests](stages.jsonl). Median wall milliseconds per upload,
+summing the two documents before taking each median, on shared Linux
+with Python 3.12.14 and the pinned model.
+
+| Parser | Chunk | Embed | Insert | Queries | Other | Validated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Python | 48.41 | 16.75 | 0.0028 | 0.58 | 6.71 | 74.29 |
+| Blood | 55.35 | 18.21 | 0.0029 | 0.64 | 5.62 | 79.31 |
+
+Chunking includes slicing the strings. Embedding includes normalization
+checks. Insertion only appends a tuple with the already built matrix.
+Microsecond differences here are within timer overhead. Queries include
+encoding and scanning twice for the first document. Other time includes
+parsing, extraction, validation and orchestration. Medians need not add up.
+Both parsers call identical downstream code. Differences there reflect
+run variability. Chunking dominates this synthetic workload, making the
+word scanner a better optimization candidate than the index append.

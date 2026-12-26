@@ -1,7 +1,7 @@
 """Read the eight five-sample visits from search/run.sh on stdin."""
 from itertools import batched
 import json
-from math import isfinite
+from math import isclose, isfinite
 from statistics import median
 import sys
 
@@ -18,6 +18,19 @@ def summarize(rows):
                     r["body_bytes"] != 2359463 or not isfinite(r["searchable_ms"]) or
                     not 0 < r["part_ms"] < r["private_ms"] < r["searchable_ms"]):
                 raise ValueError(f"Invalid visit for {parser}")
+    if any("stages" in r for r in rows):
+        for r in rows:
+            if [s["passages"] for s in r.get("stages", [])] != [256, 2048]:
+                raise ValueError("Missing passages")
+            for key in ("chunk_ms", "embed_ms", "index_ms"):
+                r[key] = sum(s[key] for s in r["stages"])
+            values = [r[k] for k in ("chunk_ms", "embed_ms", "index_ms", "query_ms", "other_ms")]
+            if min(values) < 0 or not isclose(sum(values), r["searchable_ms"]):
+                raise ValueError("Invalid timer totals")
+        for parser in ("python", "blood"):
+            for key in ("chunk_ms", "embed_ms", "index_ms", "query_ms", "other_ms"):
+                times = [r[key] for r in rows if r["parser"] == parser]
+                print(parser, key, "median", round(median(times), 5))
     for parser in ("python", "blood"):
         for key in ("part_ms", "private_ms", "searchable_ms"):
             times = [r[key] for r in rows if r["parser"] == parser]

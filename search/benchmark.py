@@ -30,6 +30,8 @@ def fixture():
 
 async def measure(model, body, docs):
     index = Index(model)
+    stages = []
+    query_ms = 0
     sent = count = 0
     first_bytes = first_hit = None
 
@@ -41,15 +43,18 @@ async def measure(model, body, docs):
             yield chunk
 
     def verify_hit(i):
+        nonlocal query_ms
         expected = (NAMES[i], SIZES[i] - 1024, TARGETS[i].strip())
+        before = perf_counter()
         if index.search(QUERIES[i]) != expected:
             raise ValueError("Incorrect top passage")
+        query_ms += (perf_counter() - before) * 1000
 
     async def consume(text):
         nonlocal count, first_bytes, first_hit
         if text != docs[count]:
             raise ValueError("Extraction mismatch")
-        index.add(NAMES[count], text)
+        stages.append(index.add(NAMES[count], text))
         if count == 0:
             verify_hit(0)
             first_hit = perf_counter()
@@ -62,10 +67,16 @@ async def measure(model, body, docs):
         raise ValueError("Expected a private hit before the second document finished")
     verify_hit(0)
     searchable = perf_counter()
+    timed_queries = query_ms
     verify_hit(1)
+    total = (searchable - start) * 1000
+    other = total - timed_queries - sum(stage[k] for stage in stages
+                                       for k in ("chunk_ms", "embed_ms", "index_ms"))
+    if other < 0 or [stage["passages"] for stage in stages] != [256, 2048]:
+        raise ValueError("Invalid stage measurements")
     return dict(parser=PARSER, first_bytes=first_bytes, body_bytes=len(body),
                 part_ms=(part - start) * 1000, private_ms=(first_hit - start) * 1000,
-                searchable_ms=(searchable - start) * 1000)
+                searchable_ms=total, stages=stages, query_ms=timed_queries, other_ms=other)
 
 
 async def main():

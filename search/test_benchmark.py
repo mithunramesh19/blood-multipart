@@ -16,6 +16,12 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(row["first_bytes"], len(body))
         self.assertLess(row["part_ms"], row["private_ms"])
         self.assertLess(row["private_ms"], row["searchable_ms"])
+        self.assertEqual([s["passages"] for s in row["stages"]], [256, 2048])
+        for stage in row["stages"]:
+            for name in ("chunk_ms", "embed_ms", "index_ms"):
+                self.assertGreaterEqual(stage[name], 0)
+        self.assertGreater(row["query_ms"], 0)
+        self.assertGreater(row["other_ms"], 0)
 
     async def test_truncated_batch_never_returns_a_result(self):
         body, docs = fixture()

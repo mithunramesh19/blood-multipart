@@ -9,7 +9,7 @@ from search.report import summarize
 
 class ReportTests(unittest.TestCase):
     def test_saved_visits_and_invalid_samples(self):
-        for order in ("forward", "reverse"):
+        for order in ("forward", "reverse", "stages"):
             path = Path(__file__).with_name(order + ".jsonl")
             rows = list(map(json.loads, path.read_text().splitlines()))
             with redirect_stdout(StringIO()):
