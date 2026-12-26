@@ -30,3 +30,4 @@
 31	3fb3739edf3c71e6d58876244dfb5809274777aa	perf/blood-cited
 32	18dc8289ca96813d5f7dd3139e9286fead2324a3	bench/evidence-depth
 33	ffbd9eacc9a396f5ab90cb74d27aba7b7d2add02	ci/stack
+34	d0fd47ce14855c1abb91f87364f985da29919fdc	bench/boundary-replay

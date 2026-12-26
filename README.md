@@ -105,3 +105,5 @@ the ranking. For bulk uploads, profile client CPU and network bandwidth on
 independent hosts before investing in parser changes.
 
 [Compare three boundary scanners at every split](native/boundary/README.md).
+
+[Follow up with early mismatches and adapter copies](native/boundary/PREFIX.md).

@@ -47,7 +47,7 @@ def trial(factory, boundary, head, close, payload, chunks):
     return len(payload) * 1e9 / elapsed / 2**20, peak
 
 
-def run(root):
+def load_factories(root):
     if python_multipart.__version__ != "0.0.37":
         raise ValueError("Use the pinned python-multipart version")
     factories = {"python": python_multipart.MultipartParser}
@@ -58,6 +58,11 @@ def run(root):
         factories[mode] = adapter.MultipartParser
     for factory in factories.values():
         check_cases(unittest.TestCase(), factory)
+    return factories
+
+
+def run(root):
+    factories = load_factories(root)
     for kib, length, near, read in product((16, 1024), (3, 64), (False, True), (1024, 16384)):
         args = fixture(kib, length, near, read)
         for factory in factories.values():

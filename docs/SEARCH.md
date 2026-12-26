@@ -157,3 +157,13 @@ preserves the multi-file branch and old parser ABI, at the cost of a full
 fetch. Run `python -m unittest ci.test_replay` to check the guide and
 manifest. Next, [challenge the delimiter scanner](../native/boundary/README.md)
 with mismatches that start a new delimiter. Keep earlier byte checks intact.
+
+### [#34](https://github.com/mithunramesh19/blood-multipart/pull/34) Test a mismatch that begins a new delimiter
+
+[d0fd47c](https://github.com/mithunramesh19/blood-multipart/tree/d0fd47c/native/boundary)
+ran 3,336 split schedules and 512 timed uploads. Storing match progress
+in a distinct state or in Body did not reduce the bytes held for genuinely
+ambiguous prefixes. The fastest implementation depended on read size and
+boundary length. Run `sh native/build.sh && python -m unittest native.test_boundaries`.
+Next, [put the mismatch near the start](../native/boundary/PREFIX.md) to
+see how much input Blood retains after ambiguity has ended.

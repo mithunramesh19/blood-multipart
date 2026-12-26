@@ -45,8 +45,8 @@ bash ci/check.sh
 [GitHub Actions](../.github/workflows/experiments.yml) reports current
 and historical checks independently on PRs containing this workflow,
 on pushes to main and on manual runs. The history summary lists one
-outcome per revision. [Pinned heads](heads.tsv) capture the 31 original PRs and the replay PR
-itself. Their branches and past checks remain unchanged.
+outcome per revision. [Pinned heads](heads.tsv) capture the 31 original PRs plus #33 and #34.
+Their branches and past checks remain unchanged.
 The [replay](replay.py) uses git archive in temporary directories. A
 missing commit fails explicitly. Fetch a missing PR with, for example,
 `git fetch origin refs/pull/22/head` and confirm the pinned commit exists.
