@@ -1,5 +1,7 @@
 # Would switching the parser help a FastAPI user?
 
+[Start with the illustrated walkthrough](WALKTHROUGH.md) for the storage threshold and the later one-client results.
+
 Compare two long-lived, single-worker FastAPI servers over HTTP. Change only
 the low-level multipart parser. Keep Starlette's form handling, UploadFile,
 temporary storage, readback and SHA-256 identical. Include these costs because
