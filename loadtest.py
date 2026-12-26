@@ -23,6 +23,8 @@ CLIENTS = (1, 10, 50, 100)
 WORKERS = 4
 ROUNDS = 3
 MIB = 1 << 20
+FILE_COUNTS = {"one": 1, "sixteen": 16, "medium": 128, "batch": 1024}
+PROFILES = (*FILE_COUNTS, "near", "binary", "fields")
 
 
 def fixture(profile, chunk=65536):
@@ -30,10 +32,15 @@ def fixture(profile, chunk=65536):
     with tempfile.TemporaryFile() as body:
         if profile == "binary":
             digest = bench.fixture(body, 1)
-        elif profile in ("fields", "batch"):
-            block = b"x" * 1024
-            for i in range(1024):
-                if profile == "batch":
+        elif profile in PROFILES:
+            # All file counts use identical concatenated bytes and header format.
+            # The near-match control changes only the content of a single file.
+            count = FILE_COUNTS.get(profile, 1024 if profile == "fields" else 1)
+            block = b"x" * (MIB // count)
+            if profile == "near":
+                block = b"\r\n--upload-demo-X".ljust(4096, b"x") * 256
+            for i in range(count):
+                if profile != "fields":
                     header = (f'Content-Disposition: form-data; name="files"; filename="part-{i}.txt"\r\n'
                               'Content-Type: text/plain; charset=utf-8')
                 else:
@@ -41,7 +48,7 @@ def fixture(profile, chunk=65536):
                 body.write(f'--upload-demo\r\n{header}\r\n\r\n'.encode())
                 body.write(block + b"\r\n")
             body.write(b"--upload-demo--\r\n")
-            digest = hashlib.sha256(block * 1024).hexdigest()
+            digest = hashlib.sha256(block * count).hexdigest()
         else:
             raise ValueError("Unknown workload")
         commands = bench.commands(bench.BOUNDARY)
@@ -88,7 +95,7 @@ def pool(engine, chunk):
                 proc.stdout.close()
 
 
-async def traffic(address, request, clients, count):
+async def traffic(address, request, clients, count, *, nodelay=False):
     """Closed loop: each client replaces a completed upload until the batch drains."""
     loop = asyncio.get_running_loop()
     latencies = []
@@ -99,6 +106,8 @@ async def traffic(address, request, clients, count):
             start = time.perf_counter()
             with socket.socket() as sock:
                 sock.setblocking(False)
+                if nodelay:
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 await loop.sock_connect(sock, address)
                 # Reuse immutable pages across connections. Explicit offsets
                 # prevent concurrent clients from sharing the file position.
@@ -135,6 +144,13 @@ def memory(workers):
     return total / 1024
 
 
+def worker_time(workers):
+    # Linux schedstat field 1 is time on CPU in nanoseconds. These workers
+    # are single-threaded. Idle time waiting for a connection is excluded.
+    return sum(int(Path(f"/proc/{p.pid}/schedstat").read_text().split()[0])
+               for p in workers) / 1e9
+
+
 async def trial(engine, pair, request, clients):
     address, workers = pair
     samples = [memory(workers)]
@@ -145,16 +161,18 @@ async def trial(engine, pair, request, clients):
             samples.append(memory(workers))
 
     sampler = asyncio.create_task(asyncio.to_thread(sample))
+    before = worker_time(workers)
     cpu = time.process_time()
     try:
         elapsed, latencies = await traffic(address, request, clients, max(100, 3 * clients))
         cpu = time.process_time() - cpu
+        worker_cpu = worker_time(workers) - before
     finally:
         stopped.set()
         await sampler
     samples.append(memory(workers))
     return dict(engine=engine, clients=clients, seconds=elapsed, latencyMs=latencies,
-                rssMiB=max(samples), rssSamples=len(samples), driverCpuSeconds=cpu)
+                rssMiB=max(samples), rssSamples=len(samples), driverCpuSeconds=cpu, workerCpuSeconds=worker_cpu)
 
 
 def summary(trials):
@@ -162,6 +180,9 @@ def summary(trials):
     return dict(engine=trials[0]["engine"], clients=trials[0]["clients"],
                 rounds=len(trials), requests=len(times),
                 mibps=len(times) / sum(t["seconds"] for t in trials),
+                cpuMsPerMiB=(1000 * sum(t["workerCpuSeconds"] for t in trials) / len(times)
+                             if all("workerCpuSeconds" in t for t in trials) else None),
+                p99ms=times[math.ceil(.99 * len(times)) - 1],
                 p50ms=statistics.median(times), p95ms=times[math.ceil(.95 * len(times)) - 1],
                 rssMiB=max(t["rssMiB"] for t in trials))
 
@@ -212,7 +233,7 @@ async def run(profile, chunk, publish=lambda state: None, sender="sendfile"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["binary", "fields", "batch"])
+    parser.add_argument("profile", choices=PROFILES)
     parser.add_argument("--chunk", type=int, choices=[4096, 65536], default=65536)
     parser.add_argument("--sender", choices=["copy", "sendfile"], default="sendfile")
     args = parser.parse_args()
