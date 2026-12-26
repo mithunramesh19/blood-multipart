@@ -15,3 +15,20 @@ class PassageTests(unittest.TestCase):
         self.assertEqual(list(passages("  \n")), [])
         with self.assertRaises(ValueError):
             list(passages("one", 0))
+
+    def test_same_spans_as_word_scanner(self):
+        from random import Random
+        from search.chunks import word_spans
+
+        rng = Random(42)
+        texts = ["", " " * 100000, "x" * 100000, "a " * 128, "a " * 129]
+        for n in (1, 127, 128, 129, 256, 257, 4097):
+            texts.append("".join(rng.choice(["雪", "café", "🌍", "a-b", "a\x00b"]) +
+                                 rng.choice([" ", "\t", "\r\n", "\u2003"]) for _ in range(n)))
+        for text in texts:
+            for width in (1, 2, 7, 128, 129):
+                self.assertEqual(list(passages(text, width)), list(word_spans(text, width)))
+
+    def test_float_width_is_rejected(self):
+        with self.assertRaises(TypeError):
+            list(passages("example", 128.0))
