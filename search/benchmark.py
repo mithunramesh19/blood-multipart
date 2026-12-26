@@ -1,0 +1,80 @@
+"""Time verified retrieval before and after the multipart closing boundary."""
+import asyncio
+import json
+from time import perf_counter
+
+from formats.ingest import envelope, ingest
+from framework.app import PARSER
+from framework.protocol import SIZES
+from search.embeddings import load_model
+from search.index import Index
+
+NAMES = ("notes.md", "data.json")
+QUERIES = ("feline pets", "automotive maintenance")
+TARGETS = ("cats kittens whiskers paws " * 32, "engine motor oil tires " * 32)
+
+
+def fixture():
+    # Each 1 KiB block contains exactly one 128-word passage. Put the
+    # relevant passage last so indexing just a prefix cannot pass.
+    def document(blocks, target):
+        filler = "".join((f"rain farm soil crop {i} wind sun seeds " * 16).ljust(1024)
+                         for i in range(blocks - 1))
+        return filler + target.ljust(1024)
+
+    small, large = SIZES
+    docs = (document(small // 1024, TARGETS[0]),
+            document(large // 1024, TARGETS[1])[:-len('{"text": ""}')])
+    return b"".join(envelope(*docs)), docs
+
+
+async def measure(model, body, docs):
+    index = Index(model)
+    sent = count = 0
+    first_bytes = first_hit = None
+
+    async def stream():
+        nonlocal sent
+        for pos in range(0, len(body), 65536):
+            chunk = body[pos:pos + 65536]
+            sent += len(chunk)
+            yield chunk
+
+    def verify_hit(i):
+        expected = (NAMES[i], SIZES[i] - 1024, TARGETS[i].strip())
+        if index.search(QUERIES[i]) != expected:
+            raise ValueError("Incorrect top passage")
+
+    async def consume(text):
+        nonlocal count, first_bytes, first_hit
+        if text != docs[count]:
+            raise ValueError("Extraction mismatch")
+        index.add(NAMES[count], text)
+        if count == 0:
+            verify_hit(0)
+            first_hit = perf_counter()
+            first_bytes = sent
+        count += 1
+
+    start = perf_counter()
+    part = await ingest(stream(), consume)
+    if count != 2 or first_bytes >= len(body):
+        raise ValueError("Expected a private hit before the second document finished")
+    verify_hit(0)
+    searchable = perf_counter()
+    verify_hit(1)
+    return dict(parser=PARSER, first_bytes=first_bytes, body_bytes=len(body),
+                part_ms=(part - start) * 1000, private_ms=(first_hit - start) * 1000,
+                searchable_ms=(searchable - start) * 1000)
+
+
+async def main():
+    model = load_model()
+    body, docs = fixture()
+    await measure(model, body, docs)
+    for _ in range(5):
+        print(json.dumps(await measure(model, body, docs)))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
