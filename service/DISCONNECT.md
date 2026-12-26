@@ -1,5 +1,7 @@
 # Who removes a partially written Gradio upload?
 
+![Eight interrupted requests left twelve files before cleanup and zero with it](cleanup.png)
+
 The [grouping wrapper](COALESCE.md) discarded pending bytes on ASGI
 disconnect. Gradio 5.49.1 had already written earlier bytes to temporary
 files. **All eight interrupted controls left files behind.** Both Python
