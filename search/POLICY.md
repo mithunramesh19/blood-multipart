@@ -1,5 +1,7 @@
 # Reuse identical snapshots, rebuild on edits
 
+![Median session time comparing both snapshot policies](policy.png)
+
 [Refreshing changed volumes](REUSE.md) cost more than rebuilding with
 the Blood splitter on a one-volume edit. The [follow-up](policy.py)
 keeps one collection in memory. On full text equality it skips writes.
