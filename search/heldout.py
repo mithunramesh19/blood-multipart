@@ -11,7 +11,7 @@ SPLITS = {"fixed": (0, False), "overlap": (32, False),
           "heading": (0, True), "both": (32, True)}
 
 
-def corpus():
+def corpus(*, sample=slice(4)):
     data = json.loads((Path(os.environ["QA_DIR"]) / "dev.json").read_bytes())["data"]
     docs = ["", ""]
     cases = []
@@ -27,7 +27,7 @@ def corpus():
                 candidates.append(dict(id=qa["id"], question=qa["question"], doc=doc,
                                        fold="test" if i % 2 else "dev", gold=gold))
         candidates.sort(key=lambda c: sha256(c["id"].encode()).digest())
-        cases.extend(candidates[:4])
+        cases.extend(candidates[sample])
     return docs, cases
 
 
