@@ -113,3 +113,5 @@ run variability. Chunking dominates this synthetic workload, making the
 word scanner a better optimization candidate than the index append.
 
 [Compare sequential and bounded concurrent uploads](BURSTS.md).
+
+[Paired passage scanner optimization](SCANNERS.md).

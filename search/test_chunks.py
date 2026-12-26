@@ -28,3 +28,7 @@ class PassageTests(unittest.TestCase):
         for text in texts:
             for width in (1, 2, 7, 128, 129):
                 self.assertEqual(list(passages(text, width)), list(word_spans(text, width)))
+
+    def test_float_width_is_rejected(self):
+        with self.assertRaises(TypeError):
+            list(passages("example", 128.0))

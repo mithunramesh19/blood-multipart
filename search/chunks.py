@@ -14,7 +14,7 @@ _PASSAGE = re.compile(r"\S+(?:\s+\S+){0,127}")
 
 
 def passages(text, words=128):
-    if words != 128:
+    if type(words) is not int or words != 128:
         yield from word_spans(text, words)
         return
     for match in _PASSAGE.finditer(text):
