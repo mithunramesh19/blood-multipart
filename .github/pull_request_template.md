@@ -16,6 +16,7 @@ Repeat this section for each independent decision. Split unrelated work.
 List prerequisites, exact commands and expected results. Include an edge case
 that should fail. Link the raw run and variability for performance claims.
 Attach a screenshot or recording for interface changes.
+For search experiments, use `search/REVIEW.md` to check the comparison and evidence.
 
 ## Dependencies and reversal
 
