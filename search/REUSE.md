@@ -1,5 +1,7 @@
 # When does a warm index help?
 
+![Full rebuild and incremental refresh by splitter](reuse.png)
+
 [#20](README.md) and #21 append vectors to an in-memory list.
 The later [citation benchmark](SPLITTER.md) rebuilds a SQLite FTS5
 BM25 index per request. That makes index construction visible in
