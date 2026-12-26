@@ -1,0 +1,47 @@
+namespace splitter
+
+// Python's Unicode whitespace set includes the four ASCII information separators.
+priv fn space(c: u32) -> bool {
+    if c <= 127 { return (c >= 9 && c <= 13) || (c >= 28 && c <= 32) }
+    c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) ||
+    c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+}
+
+priv fn heading(d: [u32], start: u64) -> bool {
+    if d[start] != 35 || (start > 0 && d[start - 1] != 10) { return false }
+    let i = start
+    while i < d.len && d[i] == 35 && i - start < 6 { i += 1 }
+    i < d.len && (d[i] == 32 || d[i] == 9)
+}
+
+// Return the required number of output words plus one. Zero signals failure.
+@export("split_words")
+pub fn split_words(d: [u32], width: u64, overlap: u64, headings: u64, mut out: [u64]) -> u64 {
+    if width == 0 || overlap > width / 2 { return 0 }
+    let i: u64 = 0
+    let first: u64 = 0
+    let next: u64 = 0
+    let count: u64 = 0
+    let end: u64 = 0
+    let used: u64 = 0
+    while true {
+        while i < d.len && space(d[i]) { i += 1 }
+        let reset = i == d.len || (headings != 0 && heading(d, i))
+        if count > 0 && (reset || count == width) {
+            if used + 2 <= out.len {
+                out[used] = first
+                out[used + 1] = end
+            }
+            used += 2
+            count = if reset { 0 } else { overlap }
+            first = next
+        }
+        if i == d.len { break }
+        if count == 0 { first = i }
+        if count == width - overlap { next = i }
+        while i < d.len && !space(d[i]) { i += 1 }
+        end = i
+        count += 1
+    }
+    used + 1
+}
