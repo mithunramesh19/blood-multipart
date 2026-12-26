@@ -1,0 +1,18 @@
+{"words": 64, "question": "Which license covers the original HTTP test fixtures?", "source": "framework/PROTOCOL.md", "offset": 475, "correct_source": false, "evidence": false}
+{"words": 64, "question": "What exit status indicates a truncated command line input?", "source": "parity/README.md", "offset": 818, "correct_source": false, "evidence": false}
+{"words": 64, "question": "What status codes do the two servers return for an unfinished upload?", "source": "framework/PROTOCOL.md", "offset": 917, "correct_source": false, "evidence": false}
+{"words": 64, "question": "Which limits should the application enforce on incoming parts?", "source": "PRODUCT.md", "offset": 5075, "correct_source": true, "evidence": false}
+{"words": 64, "question": "Which native interface permissions does the adapter need?", "source": "PRODUCT.md", "offset": 426, "correct_source": false, "evidence": false}
+{"words": 64, "question": "How many file bytes arrive before Markdown extraction starts?", "source": "formats/README.md", "offset": 0, "correct_source": false, "evidence": false}
+{"words": 128, "question": "Which license covers the original HTTP test fixtures?", "source": "PRODUCT.md", "offset": 4480, "correct_source": false, "evidence": false}
+{"words": 128, "question": "What exit status indicates a truncated command line input?", "source": "native/README.md", "offset": 889, "correct_source": false, "evidence": false}
+{"words": 128, "question": "What status codes do the two servers return for an unfinished upload?", "source": "README.md", "offset": 3607, "correct_source": false, "evidence": false}
+{"words": 128, "question": "Which limits should the application enforce on incoming parts?", "source": "PRODUCT.md", "offset": 2659, "correct_source": true, "evidence": true}
+{"words": 128, "question": "Which native interface permissions does the adapter need?", "source": "PRODUCT.md", "offset": 1756, "correct_source": false, "evidence": false}
+{"words": 128, "question": "How many file bytes arrive before Markdown extraction starts?", "source": "formats/STAGES.md", "offset": 3124, "correct_source": true, "evidence": false}
+{"words": 256, "question": "Which license covers the original HTTP test fixtures?", "source": "PRODUCT.md", "offset": 3585, "correct_source": false, "evidence": false}
+{"words": 256, "question": "What exit status indicates a truncated command line input?", "source": "formats/STAGES.md", "offset": 7917, "correct_source": false, "evidence": false}
+{"words": 256, "question": "What status codes do the two servers return for an unfinished upload?", "source": "framework/PROTOCOL.md", "offset": 0, "correct_source": false, "evidence": false}
+{"words": 256, "question": "Which limits should the application enforce on incoming parts?", "source": "PRODUCT.md", "offset": 1756, "correct_source": true, "evidence": true}
+{"words": 256, "question": "Which native interface permissions does the adapter need?", "source": "PRODUCT.md", "offset": 1756, "correct_source": false, "evidence": false}
+{"words": 256, "question": "How many file bytes arrive before Markdown extraction starts?", "source": "formats/README.md", "offset": 3273, "correct_source": false, "evidence": false}
