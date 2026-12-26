@@ -17,14 +17,14 @@ from search.reader import Reader
 PARSERS = {"python": python_multipart.MultipartParser, "blood": MultipartParser}
 
 
-def check(docs, case, hits, prediction):
+def validate_citation(docs, hits, prediction):
     doc, start, text = prediction
     if (not text or not 0 <= doc < len(docs) or start < 0 or
             not docs[doc].startswith(text, start) or
             not any(d == doc and start >= a and passage.startswith(text, start - a)
                     for d, a, passage in hits)):
         raise ValueError("Citation does not resolve inside a retrieved passage")
-    return doc == case["doc"] and (start, text) in case["gold"]
+
 
 
 async def ask(parser, body, docs, case, reader):
@@ -50,12 +50,13 @@ async def ask(parser, body, docs, case, reader):
     prediction = reader.answer(case["question"], hits)
     if prediction is None:
         raise ValueError("No reader output")
-    correct = check(received, case, hits, prediction)
+    validate_citation(received, hits, prediction)
     end = perf_counter()
     doc, offset, text = prediction
+    correct = doc == case["doc"] and (offset, text) in case["gold"]
     return dict(parser=parser, id=case["id"], doc=doc, offset=offset, length=len(text),
-                correct=correct, upload_ms=(uploaded-start)*1000, index_ms=(retrieved-uploaded)*1000,
-                reader_ms=(end-retrieved)*1000, total_ms=(end-start)*1000)
+                correct=correct, upload_ms=(uploaded - start) * 1000, index_ms=(retrieved - uploaded) * 1000,
+                reader_ms=(end - retrieved) * 1000, total_ms=(end - start) * 1000)
 
 
 async def main():
