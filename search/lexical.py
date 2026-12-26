@@ -21,12 +21,13 @@ def build(words):
     return db
 
 
-def retrieve(db, question, limit=1):
+def retrieve(db, question, limit=1, *, with_scores=False):
     terms = re.findall(r"\w+", question)
     if not terms:
         return []
     query = " OR ".join(f'"{term}"' for term in terms)
-    return db.execute("""SELECT path, start, body FROM docs WHERE docs MATCH ?
+    columns = "path, start, body, rank" if with_scores else "path, start, body"
+    return db.execute(f"""SELECT {columns} FROM docs WHERE docs MATCH ?
                          ORDER BY rank, rowid LIMIT ?""", (query, limit)).fetchall()
 
 

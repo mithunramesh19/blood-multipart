@@ -97,3 +97,5 @@ short preview, one passage limits inference cost. For a cited answer,
 three produced more exact matches here. A future adaptive reader could
 request more passages for uncertain answers. Calibrate the decision on
 development data and test it on new questions before using it in a service.
+
+[Next experiment — choose one or three passages using BM25 scores](ADAPTIVE.md).
