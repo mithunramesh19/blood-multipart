@@ -53,6 +53,7 @@ jobs:
         if: matrix.suite == 'current'
         run: bash lab/check.sh service
       - name: Replay 1,024 uploads in a disposable Kubernetes cluster
+        id: cluster
         if: matrix.suite == 'current'
         run: |
           curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.27.0/kind-linux-amd64 -o "$RUNNER_TEMP/kind"
@@ -60,4 +61,11 @@ jobs:
           curl -fsSL --retry 3 https://dl.k8s.io/release/v1.32.2/bin/linux/amd64/kubectl -o "$RUNNER_TEMP/kubectl"
           echo "4f6a959dcc5b702135f8354cc7109b542a2933c46b808b248a214c1f69f817ea  $RUNNER_TEMP/kubectl" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/kind" "$RUNNER_TEMP/kubectl"
-          PATH="$RUNNER_TEMP:$PATH" bash lab/check.sh kind
+          PATH="$RUNNER_TEMP:$PATH" bash lab/check.sh answers
+      - name: Save the 96 cross-pod answer attempts
+        if: matrix.suite == 'current'
+        uses: actions/upload-artifact@v4
+        with:
+          name: answers
+          path: ${{ steps.cluster.outputs.data }}
+          if-no-files-found: error

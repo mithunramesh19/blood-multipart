@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: reader
+spec:
+  selector:
+    app: reader
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reader
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reader
+  template:
+    metadata:
+      labels:
+        app: reader
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: reader
+          image: blood-answer:local
+          imagePullPolicy: Never
+          args: ["pipeline.worker", "--host", "0.0.0.0"]
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 500m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {mountPath: /tmp, name: scratch}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 128Mi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gradio
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 360
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+        - name: gradio
+          image: blood-answer:local
+          imagePullPolicy: Never
+          args: ["pipeline.gateway", "--worker", "http://reader:8080"]
+          resources:
+            requests: {cpu: 500m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {mountPath: /tmp, name: scratch}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 128Mi}

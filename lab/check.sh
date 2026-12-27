@@ -24,11 +24,14 @@ case "${1:-local}" in
         docker run --rm --network none --read-only blood-lab:local --smoke |
             python -m native.streams --report
         ;;
+    answers)
+        bash lab/kind.sh answers
+        ;;
     kind)
         bash lab/kind.sh
         ;;
     *)
-        echo 'Usage: bash lab/check.sh [local|databases|service|docker|kind]' >&2
+        echo 'Usage: bash lab/check.sh [local|databases|service|docker|kind|answers]' >&2
         exit 2
         ;;
 esac
