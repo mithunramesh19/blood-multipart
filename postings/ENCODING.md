@@ -1,5 +1,7 @@
 # What if Blood also builds the vocabulary?
 
+![Build time falls as peak memory rises](encoding.png)
+
 [Building the inverted index](README.md) left most of the cost in Python
 word extraction. The [new encoder](encoder.py) preserves the Python API.
 Every term gets a dense integer ID at first appearance. Each passage
