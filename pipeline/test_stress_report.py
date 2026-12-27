@@ -65,3 +65,13 @@ class StressReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.replay([r | {"built": True} if r["phase"] == "restarted" else r
                          for r in self.rows])
+
+    def test_drift_names_the_case_without_printing_an_answer(self):
+        # Both spans resolve. Only the first is the frozen reader prediction.
+        self.rows[1].update(doc=1, answer="Rome", correct=False)
+        with self.assertRaisesRegex(ValueError, r"id=0 phase=restarted engine=python") as failure:
+            self.replay(self.rows)
+        message = str(failure.exception)
+        self.assertIn("expected=(0, 0, 5) actual=(1, 0, 4)", message)
+        self.assertNotIn("Rome", message)
+        self.assertNotIn("Paris", message)

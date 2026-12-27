@@ -76,3 +76,19 @@ leaving TCP handler threads and total disk consumption unbounded. No claim
 of safe internet exposure, cross-node failover or memory saturation.
 Compare a producer that waits for a known free slot before retransmitting
 a document. Preserve the same questions, concurrency and citation checks.
+
+## When two cited answers differ
+
+![Separate the original passage from the expected answer](drift.png)
+
+A prediction passes the citation check if it points to the original
+text. The accuracy check compares the document, offset and answer with
+the annotated references. The replay also compares against the frozen
+Python prediction in [unseen.jsonl](unseen.jsonl), including its mistakes.
+
+If that final comparison fails, retain the question ID, phase, engine,
+mode, producer and both spans. A span lists the zero-based document
+number, starting character and character count. Use the ID to locate
+the reference in the pinned corpus. Compare the same input, model,
+tokenizer, runtime and CPU before attributing a change to the parser.
+The diagnostic omits answer text. A changed prediction still fails the run.
