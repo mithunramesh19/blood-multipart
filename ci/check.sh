@@ -11,6 +11,8 @@ python -m unittest test_server test_workers test_load test_dashboard
 sh native/build.sh
 sh search/build_split.sh
 python -m unittest pipeline.test_worker
+python -m unittest pipeline.test_gateway
+python -m pipeline.gateway --report < pipeline/gateway.jsonl
 python -m unittest discover -s native -t .
 python -m ci.smoke
 python -m unittest formats.test_pressure

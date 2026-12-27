@@ -1,5 +1,7 @@
 # Which native stage shortens a correct Gradio answer?
 
+![Four crossed paths isolate the reduction in passage splitting time](gateway.png)
+
 Each arm uploads both SQuAD volumes to Gradio's real file route. The driver
 reads the returned files, requires exact names, order and bytes, then sends
 the decoded file contents and the question to a separate HTTP worker.
@@ -86,3 +88,7 @@ no reliable parser advantage for two documents. Timings include one local
 HTTP hop to the worker. Gradio itself uses in-process ASGI. Each request
 gets a fresh index, with no reuse, queue or persistent publication. This
 known cohort tests regression, not generalization to new documents.
+
+An early pilot failed the arm-order check because warm-up shifted the
+rotation. A second pilot shared the worker with another client, introducing
+queue time. The saved run starts its rotation after warm-up and runs alone.
