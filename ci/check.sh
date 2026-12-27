@@ -45,3 +45,5 @@ bash sdk/check.sh
 bash pipeline/unseen.sh
 python -m unittest pipeline.test_unseen
 python -m pipeline.unseen --report < pipeline/unseen.jsonl
+PYTHONPATH=sdk/src python -m unittest pipeline.test_cache
+PYTHONPATH=sdk/src python -m pipeline.cache_bench --smoke

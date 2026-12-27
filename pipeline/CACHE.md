@@ -1,5 +1,7 @@
 # Can the next worker reuse a completed index?
 
+![Cold and warm first searches using a shared FTS5 snapshot](cache.png)
+
 The [earlier snapshot policy](../search/POLICY.md) kept one collection
 in a Python process. This experiment reopens a completed SQLite FTS5
 snapshot from a fresh process. A cache miss builds with the chosen
