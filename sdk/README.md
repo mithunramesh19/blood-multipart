@@ -1,5 +1,7 @@
 # Offline Blood ingestion SDK
 
+![SDK build time and first search with exact lookup](wheel.png)
+
 One Linux x86-64 wheel serves a Python process without a Blood compiler
 at runtime. The only Python dependency is python-multipart 0.0.37.
 The default index ranks with SQLite FTS5. It needs a CPython 3.12+
