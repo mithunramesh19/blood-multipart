@@ -56,26 +56,18 @@ GitHub Actions runs two checks on pull requests and pushes to `main`.
 The first runs the Python commands above. The second builds the Blood reader
 and compares it with Python on all 235 combinations of sample and read size.
 
-The reader currently lives on a separate branch. The [workflow](../.github/workflows/parity.yml)
-uses [a fixed version of the reader](https://github.com/mithunramesh19/blood-multipart/tree/a61b2d5082a55aecbf9288c2edd53d14f04e532e)
-and Blood 0.0.23. Changes to that branch won't affect these results until
-we update the workflow.
+The [workflow](../.github/workflows/parity.yml) runs the Blood tests and builds
+the reader from the commit under test with Blood 0.0.23, so a change to the
+reader is checked before it merges.
 
 ## Compare Blood with Python
 
-To reproduce CI from a full clone, install [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
-and Clang 16 or newer. From the repository root, build the pinned reader
-in a separate worktree so your checkout stays on the test branch.
+To reproduce CI, install [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
+and Clang 16 or newer. Then run these commands from the repository root.
 
 ```sh
-git worktree add --detach ../multipart-reader a61b2d5082a55aecbf9288c2edd53d14f04e532e
-(cd ../multipart-reader && blood build --release -o blood-multipart)
-python3 parity/check.py ../multipart-reader/blood-multipart
-```
-
-If you already have the binary in the repository root, run this instead.
-
-```sh
+blood test
+blood build --release -o blood-multipart
 python3 parity/check.py ./blood-multipart
 ```
 
@@ -102,8 +94,7 @@ pairs so even bytes that can't be printed as text can be compared.
 
 ### Try a complete upload and a truncated one
 
-Run these commands from the directory containing the binary
-(`cd ../multipart-reader` if you followed the build steps above).
+Run these commands from the directory containing the binary.
 The last command deliberately sends an incomplete closing delimiter.
 
 ```sh

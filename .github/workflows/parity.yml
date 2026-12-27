@@ -28,12 +28,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      # The reader lives on a separate branch until both PRs land.
-      - uses: actions/checkout@v5
-        with:
-          ref: a61b2d5082a55aecbf9288c2edd53d14f04e532e
-          path: reader
-          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -45,7 +39,8 @@ jobs:
           echo '22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz' | sha256sum --check
           mkdir compiler
           tar -xzf blood.tar.gz -C compiler
-      - name: Build the reader
-        working-directory: reader
-        run: '"$RUNNER_TEMP/compiler/blood" build --release -o blood-multipart'
-      - run: python parity/check.py ./reader/blood-multipart
+      - name: Test and build the reader from this checkout
+        run: |
+          "$RUNNER_TEMP/compiler/blood" test
+          "$RUNNER_TEMP/compiler/blood" build --release -o blood-multipart
+      - run: python parity/check.py ./blood-multipart

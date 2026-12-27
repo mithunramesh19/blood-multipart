@@ -8,10 +8,10 @@
 
 - [ ] **Allow different failure points.** We assume callers discard partial output on error. If callers use those bytes before completion, should we also check what Blood emits before rejecting?
 
-- [ ] **Pin both implementations.** Using `python-multipart==0.0.37` and a fixed reader commit makes failures reproducible. New commits on [PR #2](https://github.com/mithunramesh19/blood-multipart/pull/2) need a pin update here.
+- [ ] **Pin the reference and compiler, not the reader.** `python-multipart==0.0.37` and Blood 0.0.23 stay fixed so failures are reproducible. CI builds the reader from the commit under test so a reader change cannot skip these checks.
 
 ## Review references
 
 - [Run the complete and truncated upload demo](README.md#try-a-complete-upload-and-a-truncated-one)
 - [Check the comparison rules](check.py)
-- [Inspect the Python dependency](requirements.txt) and [the Blood reader pinned in CI](../.github/workflows/parity.yml)
+- [Inspect the Python dependency](requirements.txt) and [how CI builds the Blood reader](../.github/workflows/parity.yml)

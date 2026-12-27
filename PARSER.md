@@ -21,7 +21,8 @@ an I/O failure. Discard partial output on any failure.
 
 ## Integrating the state machine
 
-1. Construct `Parser.new(boundary)` with a validated boundary. Keep one parser per request.
+1. Call `Parser.new(boundary)`. It returns `.None` for an empty boundary, one over
+   256 bytes or one containing CR or LF. Keep one parser per request.
 2. Call `step` on the unread slice. On `More`, retain the slice and append more bytes.
    On `Invalid`, discard the request. Otherwise consume `used` bytes **after** handling the event.
 3. For `Header`, read the name before `colon` and the value from `value_start` to
@@ -31,6 +32,14 @@ an I/O failure. Discard partial output on any failure.
 
 Only a possible delimiter suffix or an unfinished header needs to survive a
 read. Each part allows eight header lines of at most 4,224 bytes each.
-The parser skips preambles and epilogues. It leaves transfer decoding, filenames,
-request quotas, storage and HTTP handling to the caller. This is an experimental
-subset of the low-level parser. It has no production safety guarantee.
+The parser skips epilogues and preambles, except that a body whose first byte
+after any leading line breaks is `-` must open with the delimiter. Anything else
+starting with `-` is rejected, as in python-multipart.
+
+Header values are raw bytes. Only leading spaces are removed, so a value can hold
+leading tabs, trailing whitespace or control bytes such as NUL. Validate values
+before using them in paths, logs or other headers.
+
+The parser leaves transfer decoding, filenames, request quotas, storage and HTTP
+handling to the caller. This is an experimental subset of the low-level parser.
+It has no production safety guarantee.
