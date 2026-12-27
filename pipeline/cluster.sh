@@ -18,6 +18,7 @@ fi
 kubectl logs job/gradio | grep '^{' > "$out/answers.jsonl"
 kubectl get pods -o wide
 python -m pipeline.gateway --report < "$out/answers.jsonl"
+python -m pipeline.parity < "$out/answers.jsonl"
 echo "Validated worker results in $out/answers.jsonl"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     echo "data=$out/answers.jsonl" >> "$GITHUB_OUTPUT"
