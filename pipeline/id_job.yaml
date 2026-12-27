@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: id-cold
+  labels: {lab-role: producer}
+spec:
+  completionMode: Indexed
+  completions: 2
+  parallelism: 2
+  backoffLimit: 0
+  activeDeadlineSeconds: 360
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: producer
+          image: blood-answer:local
+          imagePullPolicy: Never
+          args: ["pipeline.by_id", "--phase", "cold"]
+          envFrom: [{configMapRef: {name: snapshot-ids}}]
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {mountPath: /tmp, name: scratch}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 128Mi}
