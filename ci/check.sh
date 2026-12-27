@@ -45,6 +45,7 @@ bash pipeline/unseen.sh
 bash pipeline/no_answer.sh
 python -m unittest pipeline.test_reader_cases pipeline.test_unanswerable
 PYTHONPATH=sdk/src python -m unittest pipeline.test_reader_trace
+PYTHONPATH=sdk/src python -m unittest pipeline.test_select
 bash sdk/check.sh --new-wiki
 python -m unittest pipeline.test_unseen
 python -m pipeline.unseen --report < pipeline/unseen.jsonl
