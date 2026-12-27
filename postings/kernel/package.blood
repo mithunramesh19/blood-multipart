@@ -2,5 +2,5 @@ Package {
     name: "kernel"
     caps: []
     deps: []
-    ffi: Ffi { symbols: ["invert", "word_ids"] }
+    ffi: Ffi { symbols: ["invert", "word_ids", "bm25"] }
 }
