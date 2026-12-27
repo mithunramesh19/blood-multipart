@@ -1,0 +1,68 @@
+namespace kernel
+
+// Python has casefolded the text, masked every non-ASCII separator,
+// and reserved NUL for passage breaks. UTF-8 high bytes belong to words.
+priv fn word(c: u8) -> bool {
+    c >= 128 || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95
+}
+
+@overflow(wrap)
+priv fn mix(seed: u64, c: u8) -> u64 {
+    seed * 1000003 + c.to_u64()
+}
+
+priv fn same(raw: [u8], a: u64, b: u64, width: u64) -> bool {
+    for j in 0..width {
+        if raw[a + j] != raw[b + j] { return false }
+    }
+    true
+}
+
+// Return 1 for a full pair buffer, 2 for vocabulary capacity, 3 for success.
+// Slots are zeroed and store ID + 1. Each word records start, end, last passage + 1.
+@export("word_ids")
+pub fn word_ids(raw: [u8], mut slots: [u64], mut words: [u64], mut pairs: [u64]) -> u64 {
+    if slots.len == 0 || pairs.len < 2 || words.len / 3 > slots.len / 2 { return 0 }
+    let passage: u64 = 0
+    let i: u64 = 0
+    let count: u64 = 0
+    let used: u64 = 2
+    while i < raw.len {
+        if !word(raw[i]) {
+            if raw[i] == 0 { passage += 1 }
+            i += 1
+            continue
+        }
+        let start = i
+        let hash: u64 = 0
+        while i < raw.len && word(raw[i]) {
+            hash = mix(hash, raw[i])
+            i += 1
+        }
+        let slot = hash % slots.len
+        while slots[slot] != 0 {
+            let k = (slots[slot] - 1) * 3
+            if words[k + 1] - words[k] == i - start && same(raw, words[k], start, i - start) { break }
+            slot = (slot + 1) % slots.len
+        }
+        if slots[slot] == 0 {
+            if count == words.len / 3 { return 2 }
+            words[count * 3] = start
+            words[count * 3 + 1] = i
+            words[count * 3 + 2] = 0
+            count += 1
+            slots[slot] = count
+        }
+        let id = slots[slot] - 1
+        if words[id * 3 + 2] != passage + 1 {
+            if used + 2 > pairs.len { return 1 }
+            pairs[used] = id
+            pairs[used + 1] = passage
+            used += 2
+            words[id * 3 + 2] = passage + 1
+        }
+    }
+    pairs[0] = count
+    pairs[1] = used
+    3
+}
