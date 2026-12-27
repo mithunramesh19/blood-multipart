@@ -56,3 +56,4 @@ done
 PYTHONPATH=sdk/src python -m pipeline.adaptive_new --report < pipeline/adaptive_new.jsonl
 PYTHONPATH=sdk/src python -m unittest pipeline.test_snapshots
 python -m unittest pipeline.test_id_report
+python -m unittest pipeline.test_reclaim

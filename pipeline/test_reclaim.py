@@ -68,3 +68,14 @@ class ReclaimTests(unittest.TestCase):
         late = dict(rows[0], started_ns=sample['stopped_ns'], stopped_ns=sample['stopped_ns']+1)
         with self.assertRaises(ValueError):
             report([late, *rows[1:]])
+
+    def test_queries_must_run_inside_matching_probes(self):
+        from pipeline.reclaim import check_windows
+
+        probe = dict(job="id-cold", worker="shelf-0", started_ns=1, stopped_ns=5000)
+        row = dict(phase="cold", producer=0, worker="shelf-0", started_ns=10, total_ms=.003)
+        check_windows([probe], [row])
+        for change in (dict(phase="restarted"), dict(worker="shelf-1"), dict(producer=1),
+                       dict(started_ns=0), dict(total_ms=.006)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_windows([probe], [row | change])

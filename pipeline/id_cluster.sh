@@ -108,7 +108,7 @@ done
 test "$(wc -l < "$results")" -eq 386
 test "$(wc -l < "$pressure")" -eq 4
 python -m pipeline.id_report < "$results"
-python -m pipeline.reclaim --report < "$pressure"
+python -m pipeline.reclaim --report --requests "$results" < "$pressure"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     echo "by_id=$results" >> "$GITHUB_OUTPUT"
     echo "reclaim=$pressure" >> "$GITHUB_OUTPUT"

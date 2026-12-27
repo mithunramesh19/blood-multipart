@@ -101,14 +101,30 @@ def report(rows):
     print('Total pages reclaimed', sum(row['pgsteal'] for row in values))
 
 
+def check_windows(probes, requests):
+    intervals = {(r["job"], r["worker"]): r for r in probes}
+    for row in requests:
+        target = "shelf-" + str(row["producer"])
+        window = intervals.get(("id-" + row["phase"], target))
+        end = row["started_ns"] + round(row["total_ms"] * 1e6)
+        if (row["worker"] != target or not window or row["started_ns"] < window["started_ns"]
+                or end > window["stopped_ns"]):
+            raise ValueError("Request outside matching reader pressure interval")
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument('--report', action='store_true')
     mode.add_argument('--job', choices=(*JOBS, 'local'))
+    cli.add_argument("--requests", type=Path)
     args = cli.parse_args()
     if args.report:
-        report(map(json.loads, sys.stdin))
+        rows = list(map(json.loads, sys.stdin))
+        report(rows)
+        if args.requests:
+            with args.requests.open() as requests:
+                check_windows(rows, map(json.loads, requests))
         return
     worker = socket.gethostname()
     mounts = [line.split() for line in Path('/proc/self/mountinfo').read_text().splitlines()]

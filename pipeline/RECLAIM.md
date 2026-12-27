@@ -1,5 +1,7 @@
 # Did the reader actually reclaim memory?
 
+![Measure page reclaim before and after replacing the two readers](reclaim.png)
+
 [PR #66](https://github.com/mithunramesh19/blood-multipart/pull/66) showed
 the service fitting inside 384 MiB. The [eight reader samples](https://github.com/mithunramesh19/blood-multipart/actions/runs/52043403114/job/160917210434)
 peaked at 188,514,304–211,877,888 bytes. All eight recorded zero hits on
@@ -61,3 +63,26 @@ and storage. These records demonstrate reclaim during a workload phase.
 Use paired request timings and exact citations to compare the language
 paths. An otherwise identical run without the probe would be needed to
 isolate the effect of this added load.
+
+## Reproduce the two-reader protocol
+
+Run `bash lab/check.sh answers` with [the pinned tools](CLUSTER.md). The
+[cluster harness](id_cluster.sh) starts a fresh pair of readers for this
+test. A separate Job publishes one immutable ID per splitter and hands
+only those IDs to the query Jobs via a private ConfigMap. Each producer
+runs both modes on its assigned questions, then repeats in reverse order
+after both reader UIDs change. The mounted volume preserves both indexes.
+Original text is still needed by the benchmark to score and run controls.
+
+Replay both files from the by-id Actions artifact after setting up the
+[reference corpus](UNSEEN.md).
+
+```sh
+python -m pipeline.id_report < by-id.jsonl
+python -m pipeline.reclaim --report --requests by-id.jsonl < reclaim.jsonl
+```
+
+Every single-node request interval must fit inside its own replica's
+pressure interval. This is a combined CPU, I/O and memory workload.
+Counts are per worker and phase, shared by both implementations. They
+cannot establish which engine caused reclaim.
