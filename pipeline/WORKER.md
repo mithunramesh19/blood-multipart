@@ -1,5 +1,7 @@
 # From uploaded documents to a cited answer
 
+![Split time falls while reader time varies on the same model](reader.png)
+
 A caller sends two decoded documents to one private HTTP worker. The worker
 rebuilds its own temporary index on each request. Gold labels stay with the
 caller. No document identifier or index survives the request. One resident
