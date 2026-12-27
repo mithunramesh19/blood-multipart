@@ -8,10 +8,16 @@ from blood_ingest.client import SnapshotClient, ServiceError
 
 
 class Fixture(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.requests.append((self.path, None))
+        self.send_error(405)
+
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.requests.append((self.path, payload))
         self.send_response(self.server.status)
+        if self.path != "/receiver" and self.server.status in (302, 307, 308):
+            self.send_header("Location", "/receiver")
         self.end_headers()
         self.wfile.write(json.dumps(self.server.result).encode())
 
@@ -44,6 +50,14 @@ class ClientTests(unittest.TestCase):
                 self.client.query("a"*64, "City?")
             self.assertEqual(error.exception.status, status)
         self.assertEqual(len(self.srv.requests), 4)
+
+    def test_upload_never_reaches_redirect_target(self):
+        for status in (302, 307, 308):
+            self.srv.status = status
+            with self.assertRaises(ServiceError) as error:
+                self.client.publish(["private", "documents"])
+            self.assertEqual(error.exception.status, status)
+        self.assertEqual([path for path, body in self.srv.requests], ["/snapshots"] * 3)
 
     def test_missing_citation(self):
         for result in (None, {"snapshot_id": "a"*64}, self.srv.result | {"offset": -1}):

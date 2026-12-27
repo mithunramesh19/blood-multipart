@@ -7,6 +7,10 @@ import onnxruntime as ort
 from tokenizers import Tokenizer
 
 
+class QuestionTooLong(ValueError):
+    pass
+
+
 class Reader:
     def __init__(self):
         root = Path(os.environ["QA_DIR"])
@@ -17,17 +21,20 @@ class Reader:
         self.model = ort.InferenceSession(root / "model_quantized.onnx", options,
                                           providers=["CPUExecutionProvider"])
 
+    def check_question(self, question):
+        # Each pair needs three special tokens and more context than the stride.
+        # Keep the question in the truncatable (second) slot for this count.
+        # Even a clipped 512-token input still exceeds the 444-token limit.
+        if len(self.tokenizer.encode("", question, add_special_tokens=False)) > 444:
+            raise QuestionTooLong("Question exceeds the reader window")
+
     def answer(self, question, hits):
         """Return (document, character offset, verbatim answer) or None without context.
 
         This SQuAD 1 reader has no calibrated abstention threshold. Compare
         summed start/end logits across windows, breaking ties by retrieval order.
         """
-        # Each pair needs three special tokens and more context than the stride.
-        # Keep the question in the truncatable (second) slot for this count.
-        # Even a clipped 512-token input still exceeds the 444-token limit.
-        if len(self.tokenizer.encode("", question, add_special_tokens=False)) > 444:
-            raise ValueError("Question exceeds the reader window")
+        self.check_question(question)
         best = None
         score = -np.inf
         for doc, base, text in hits[:3]:

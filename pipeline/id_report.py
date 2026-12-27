@@ -3,11 +3,11 @@ from itertools import product
 import json
 from math import ceil, isfinite
 from pathlib import Path
-import re
 from statistics import median
 import sys
 
 from pipeline.stress_report import ENGINES, PHASES, citation
+from sdk.src.blood_ingest.store import _key
 
 MODES = ("resend", "id")
 
@@ -69,7 +69,9 @@ def report(rows, docs, cases, baseline):
     raw_bytes = sum(len(d.encode()) for d in docs)
     json_bytes = encoded_size(docs)
     pending = set(product(PHASES, ENGINES, MODES, questions))
-    publications, queries, snapshots, workers = {}, {}, {}, {}
+    # Replay from the checkout without installing the wheel or loading native libraries.
+    expected_ids = {engine: _key(docs, engine) for engine in ENGINES}
+    publications, queries, workers = {}, {}, {}
     for row in rows:
         phase, engine, mode, p = (row[k] for k in ("phase", "engine", "mode", "producer"))
         if type(p) is not int or p not in (0, 1) or engine not in ENGINES:
@@ -78,10 +80,8 @@ def report(rows, docs, cases, baseline):
         if (not all(isinstance(s, str) and s for s in worker)
                 or workers.setdefault((phase, p), worker) != worker):
             raise ValueError("Reader changed within phase")
-        sid = row["snapshot_id"]
-        if (not isinstance(sid, str) or not re.fullmatch("[0-9a-f]{64}", sid)
-                or snapshots.setdefault(engine, sid) != sid):
-            raise ValueError("Invalid or changing snapshot ID")
+        if row["snapshot_id"] != expected_ids[engine]:
+            raise ValueError("Wrong snapshot ID for these documents and splitter")
         if mode == "publish":
             if phase != "cold" or p or engine in publications or row.get("built") is not True:
                 raise ValueError("Expected one publication per engine on producer zero")
@@ -100,24 +100,29 @@ def report(rows, docs, cases, baseline):
             queries[key] = row
         check_cost(row, case, raw_bytes, json_bytes)
 
-    if pending or len(publications) != 2 or len(set(snapshots.values())) != 2:
-        raise ValueError("Incomplete matrix or shared ID")
+    if pending or len(publications) != 2:
+        raise ValueError("Incomplete matrix")
     if len({instance for _, instance in workers.values()}) != 4:
         raise ValueError("Expected four distinct reader processes")
-    for row in queries.values():
-        if row["started_ns"] + 1_000_000 < end_ns(publications[row["engine"]]):
-            raise ValueError("Query before publication")
-    last_cold = max(end_ns(r) for r in queries.values() if r["phase"] == "cold")
-    first_new = min(r["started_ns"] for r in queries.values() if r["phase"] == "restarted")
-    if first_new < last_cold:
-        raise ValueError("Replacement phase began before the first run ended")
+    # The publisher finishes both builds before the first pair of producers starts.
+    first, second = sorted(publications.values(), key=lambda r: r["started_ns"])
+    if end_ns(first) > second["started_ns"]:
+        raise ValueError("Overlapping requests from the single publisher")
+    barrier = end_ns(second)
     for phase in PHASES:
-        windows = []
-        for producer in (0, 1):
-            arm = [r for r in queries.values() if r["phase"] == phase and r["producer"] == producer]
-            windows.append((min(r["started_ns"] for r in arm), max(map(end_ns, arm))))
-        if max(a for a, _ in windows) >= min(b for _, b in windows):
-            raise ValueError("Producer windows do not overlap")
+        ends = [barrier, barrier]
+        concurrent = False
+        requests = (r for r in queries.values() if r["phase"] == phase)
+        for row in sorted(requests, key=lambda r: r["started_ns"]):
+            p = row["producer"]
+            if row["started_ns"] < ends[p]:
+                raise ValueError("Overlapping requests from one producer or across phases")
+            if row["started_ns"] < ends[1-p]:
+                concurrent = True
+            ends[p] = end_ns(row)
+        if not concurrent:
+            raise ValueError("No simultaneous producer requests")
+        barrier = max(ends)
 
     print("publication engine total_ms upload_bytes request_bytes")
     for engine, r in publications.items():

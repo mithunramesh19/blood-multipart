@@ -62,6 +62,7 @@ class ReclaimTests(unittest.TestCase):
         for key, value in [('events_max', 0), ('pgscan', 0), ('pgsteal', 0),
                            ('oom', 1), ('oom_kill', 1), ('oom', None),
                            ('max_bytes', 0), ('full_us', -1), ('oom_kill', False),
+                           ('peak_bytes', sample['current_bytes'] - 1),
                            ('stopped_ns', sample['started_ns'])]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 report([dict(rows[0], **{key: value}), *rows[1:]])
@@ -75,6 +76,10 @@ class ReclaimTests(unittest.TestCase):
         probe = dict(job="id-cold", worker="shelf-0", started_ns=1, stopped_ns=5000)
         row = dict(phase="cold", producer=0, worker="shelf-0", started_ns=10, total_ms=.003)
         check_windows([probe], [row])
+        with self.assertRaises(ValueError):
+            check_windows([probe], iter(()))
+        with self.assertRaises(ValueError):
+            check_windows([probe, dict(probe, worker="shelf-1")], [row])
         for change in (dict(phase="restarted"), dict(worker="shelf-1"), dict(producer=1),
                        dict(started_ns=0), dict(total_ms=.006)):
             with self.subTest(change=change), self.assertRaises(ValueError):

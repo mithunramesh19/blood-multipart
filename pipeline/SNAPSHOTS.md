@@ -70,7 +70,10 @@ answer. A separate gold label is needed to establish correctness.
 A **warm /answer opens twice**. The SDK checks the existing snapshot,
 closes it, then opens it for search. A warm /query opens once. Timings
 include that difference as well as the skipped hash. Neither snapshot
-clock includes upload, JSON decoding or request validation. Query time
+clock includes upload, JSON decoding or request validation. The /answer
+route prechecks question length before snapshot timing. Both routes also
+check the reader window at inference. Client time includes both checks
+on /answer. Query time
 includes retrieval and closing the index. Reader time includes citation
 validation. Peak RSS is the process high-water mark. Worker is the hostname
 and instance changes at server startup. Publication returns snapshot_id and
@@ -83,7 +86,11 @@ A question must be nonblank and fit 1,024 characters and 444 reader
 tokens. The SDK accepts only 64 lowercase hexadecimal digits as an ID.
 
 Malformed input returns 400, an unknown ID 404, invalid size 413,
-unsupported media 415 and missing evidence 422. One worker admits one
+unsupported media 415 and missing evidence 422. A damaged index or
+reader failure returns 500 without exposing exception text. Invalid
+questions on /answer are rejected before the service creates an index.
+A valid question with no hits can still leave a published index.
+One worker admits one
 body before decoding it. A busy worker drains the request without parsing
 and replies 429 with Retry-After of one second. This gate does not bound
 socket count, tokenizer memory, disk usage or total resident memory.
