@@ -13,6 +13,10 @@ SPLITS = {"fixed": (0, False), "overlap": (32, False),
 
 def corpus(*, sample=slice(4)):
     data = json.loads((Path(os.environ["QA_DIR"]) / "dev.json").read_bytes())["data"]
+    return volumes(data, sample)
+
+
+def volumes(data, sample):
     docs = ["", ""]
     cases = []
     for i, article in enumerate(data):

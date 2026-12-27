@@ -42,3 +42,6 @@ sh postings/check.sh
 python -m unittest postings.test_encoder
 python -m postings.encode_bench --smoke
 bash sdk/check.sh
+bash pipeline/unseen.sh
+python -m unittest pipeline.test_unseen
+python -m pipeline.unseen --report < pipeline/unseen.jsonl
