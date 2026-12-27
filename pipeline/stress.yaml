@@ -47,14 +47,14 @@ spec:
         - name: shelf
           image: blood-answer:local
           imagePullPolicy: Never
-          args: ["pipeline.shelf", "--host", "0.0.0.0", "--folder", "/data"]
+          args: ["pipeline.shelf", "--host", "0.0.0.0", "--folder", "/data/burst"]
           readinessProbe:
             httpGet: {path: /ready, port: 8080}
             periodSeconds: 2
             timeoutSeconds: 5
           resources:
             requests: {cpu: 500m, memory: 256Mi}
-            limits: {cpu: "1", memory: 768Mi}
+            limits: {cpu: "1", memory: 384Mi}
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
@@ -92,7 +92,7 @@ spec:
         - name: producer
           image: blood-answer:local
           imagePullPolicy: Never
-          args: ["pipeline.stress", "--phase", "cold"]
+          args: ["pipeline.stress", "--phase", "cold", "--policy", "burst"]
           resources:
             requests: {cpu: 250m, memory: 256Mi}
             limits: {cpu: "1", memory: 768Mi}

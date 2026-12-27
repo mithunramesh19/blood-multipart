@@ -1,4 +1,4 @@
-"""Two independent Gradio producers, each bursting into a private reader."""
+"""Two independent Gradio producers, each targeting a private reader."""
 import argparse
 import asyncio
 import json
@@ -29,7 +29,22 @@ async def send(remote, docs, case, engine, upload_ms, start, started_ns):
                 started_ns=started_ns, upload_ms=upload_ms, total_ms=(perf_counter()-start)*1000)
 
 
-async def produce(docs, cases, phase, producer, worker):
+async def dispatch(remote, batch, policy):
+    """The two pre-upload arrival clocks survive either release policy."""
+    ready = perf_counter()
+
+    async def submit(args):
+        wait = (perf_counter() - ready) * 1000
+        return dict(await send(remote, *args), policy=policy, queue_ms=wait)
+
+    if policy == "queued":
+        return [await submit(args) for args in batch]
+    if policy == "burst":
+        return await asyncio.gather(*(submit(args) for args in batch))
+    raise ValueError("Unknown scheduling policy")
+
+
+async def produce(docs, cases, phase, producer, worker, policy="burst"):
     from blood_ingest import parser
     from service.upload import PARSERS, gr, httpx, multipart, upload
 
@@ -58,7 +73,7 @@ async def produce(docs, cases, phase, producer, worker):
                     reverse = (i // 2 + (phase == "restarted")) % 2
                     for engine in (arms[::-1] if reverse else arms):
                         # The Gradio patch is process-wide. Serialize local uploads,
-                        # then release both remote calls together, including wait in total.
+                        # then choose a reader schedule. Both totals include the wait.
                         batch = []
                         for case in assigned[i:i+2]:
                             received = []
@@ -66,8 +81,22 @@ async def produce(docs, cases, phase, producer, worker):
                             ms = await upload(client, root, engine, chunks, expected, received=received)
                             texts = [data.decode() for data in received]
                             batch.append((texts, case, engine, ms, start, stamp))
-                        for row in await asyncio.gather(*(send(remote, *args) for args in batch)):
+                        for row in await dispatch(remote, batch, policy):
                             yield dict(**row, producer=producer, phase=phase)
+
+
+def validate_schedule(rows):
+    if all("policy" not in r and "queue_ms" not in r for r in rows):
+        return  # Older burst captures predate policy metadata.
+    policy = rows[0].get("policy")
+    if policy not in ("burst", "queued"):
+        raise ValueError("Unknown scheduling policy")
+    for row in rows:
+        wait = row.get("queue_ms")
+        if row.get("policy") != policy or type(wait) not in (float, int):
+            raise ValueError("Missing queue time or mixed scheduling policies")
+        if not 0 <= wait <= row["total_ms"] - row["upload_ms"] + .01:
+            raise ValueError("Queue time outside request clock")
 
 
 async def main():
@@ -76,19 +105,22 @@ async def main():
     mode.add_argument("--report", action="store_true")
     mode.add_argument("--phase", choices=["cold", "restarted"])
     cli.add_argument("--worker")
+    cli.add_argument("--policy", choices=("burst", "queued"), default="burst")
     args = cli.parse_args()
     docs, cases = cohort()
     if args.report:
         from pipeline.stress_report import report
         with Path(__file__).with_name("unseen.jsonl").open() as f:
             baseline = list(map(json.loads, f))
-        report(list(map(json.loads, sys.stdin)), docs, cases, baseline)
+        rows = list(map(json.loads, sys.stdin))
+        validate_schedule(rows)
+        report(rows, docs, cases, baseline)
         return
     producer = int(os.environ["JOB_COMPLETION_INDEX"])
     if producer not in (0, 1):
         cli.error("Expected an indexed job with two producers")
     worker = args.worker or f"http://shelf-{producer}.shelf:8080"
-    async for row in produce(docs, cases, args.phase, producer, worker):
+    async for row in produce(docs, cases, args.phase, producer, worker, args.policy):
         print(json.dumps(row), flush=True)
 
 
