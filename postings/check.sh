@@ -5,3 +5,5 @@ python -m unittest postings.test_index
 python -m postings.bench --smoke
 python -m unittest postings.test_candidates
 python -m postings.candidates --smoke > /dev/null
+python -m unittest postings.test_rare
+python -m postings.rare --smoke > /dev/null

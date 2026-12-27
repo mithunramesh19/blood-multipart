@@ -17,9 +17,13 @@ def filtered(db, question, vocabulary, lookup):
     for term in re.findall(r"\w+", question.casefold()):
         if term in vocabulary:
             candidates.update(lookup(vocabulary[term]))
+    return ranked_subset(db, question, candidates), len(candidates)
+
+
+def ranked_subset(db, question, candidates):
     terms = re.findall(r"\w+", question)
     if not candidates or not terms:
-        return [], 0
+        return []
     query = " OR ".join(f'"{word}"' for word in terms)
     # Ranking creates a fresh table in passage order with one-based row IDs.
     db.create_function("allowed", 1, lambda rowid: rowid - 1 in candidates)
@@ -29,7 +33,7 @@ def filtered(db, question, vocabulary, lookup):
                              ORDER BY rank, rowid LIMIT 3""", (query,)).fetchall()
     finally:
         db.create_function("allowed", 1, None)
-    return hits, len(candidates)
+    return hits
 
 
 def measure(rounds):
