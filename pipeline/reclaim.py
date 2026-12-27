@@ -87,6 +87,8 @@ def report(rows):
         for k in ('peak_bytes', 'some_us', 'full_us'):
             if row[k] is not None and (type(row[k]) is not int or row[k] < 0):
                 raise ValueError(f'Invalid {k} for {key}')
+        if row['peak_bytes'] is not None and row['peak_bytes'] < row['current_bytes']:
+            raise ValueError(f'Peak memory below current usage for {key}')
         values.append(row)
     if pending:
         raise ValueError(f'Missing readers {pending}')
@@ -103,13 +105,18 @@ def report(rows):
 
 def check_windows(probes, requests):
     intervals = {(r["job"], r["worker"]): r for r in probes}
+    pending = set(intervals)
     for row in requests:
         target = "shelf-" + str(row["producer"])
-        window = intervals.get(("id-" + row["phase"], target))
+        key = "id-" + row["phase"], target
+        window = intervals.get(key)
         end = row["started_ns"] + round(row["total_ms"] * 1e6)
         if (row["worker"] != target or not window or row["started_ns"] < window["started_ns"]
                 or end > window["stopped_ns"]):
             raise ValueError("Request outside matching reader pressure interval")
+        pending.discard(key)
+    if pending or not intervals:
+        raise ValueError("Expected requests for every reader pressure interval")
 
 
 def main():

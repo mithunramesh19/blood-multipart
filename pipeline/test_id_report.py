@@ -12,15 +12,20 @@ class IDReportTests(unittest.TestCase):
         self.cases, self.baseline, self.rows = [], [], []
 
         def record(phase, engine, mode, i):
-            key = ("a" if engine == "python" else "b") * 64
+            # Frozen v2 IDs for the ordered UTF-8 documents above.
+            key = {
+                "python": "9d78a5d3eebb04c1bead10c25b759b2257565d54c841ac569a7a1b999f29c13d",
+                "blood": "6facac2b694a23f768fd3676f8e755347f0c2e649a2b1fd1e9b541b257c6f1f6",
+            }[engine]
+            slot = (i // 2) * 4 + (len(self.rows) - 2) % 4
             data = dict(phase=phase, mode=mode, engine=engine, snapshot_id=key,
                         producer=i % 2, worker="host", instance=phase + str(i % 2),
                         peak_rss_kib=512, snapshot_ms=1, total_ms=5,
                         upload_ms=0 if mode == "id" else 1, upload_bytes=0 if mode == "id" else 11,
-                        started_ns=10**18 + (phase == "restarted")*10**10 + (i+1)*10**7)
+                        started_ns=10**18 + (phase == "restarted")*10**10 + (slot+2)*10**7)
             payload = dict(docs=self.docs, splitter=engine)
             if mode == "publish":
-                data.update(built=True, started_ns=10**18)
+                data.update(built=True, started_ns=10**18 + len(self.rows)*10**7)
             else:
                 data.update(self.baseline[i], query_ms=1, reader_ms=1)
                 if mode == "id":
@@ -88,3 +93,23 @@ class IDReportTests(unittest.TestCase):
         for change in (dict(instance="cold1"), dict(started_ns=10**18 + 10**11)):
             with self.assertRaises(ValueError):
                 self.run_report([r | change if r["producer"] else r for r in self.rows])
+
+    def test_consistently_forged_content_id(self):
+        rows = [dict(r, snapshot_id="a"*64) if r["engine"] == "python" else r
+                for r in self.rows]
+        with self.assertRaises(ValueError):
+            self.run_report(rows)
+
+    def test_serial_producer_cannot_overlap_itself(self):
+        for i in (1, 3):
+            rows = self.rows.copy()
+            rows[i] = dict(rows[i], started_ns=rows[i-1]["started_ns"] + 4_999_999)
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                self.run_report(rows)
+
+    def test_producers_must_overlap_in_flight(self):
+        # The two producer lifetimes overlap, but the requests take turns.
+        rows = [dict(r, started_ns=r["started_ns"] + r["producer"] * 5_000_000)
+                for r in self.rows]
+        with self.assertRaises(ValueError):
+            self.run_report(rows)
