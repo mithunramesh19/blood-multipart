@@ -4,7 +4,7 @@ from importlib import import_module
 from pathlib import Path
 import sqlite3
 
-__all__ = ["Index", "parser", "split"]
+__all__ = ["Index", "SnapshotStore", "parser", "split"]
 
 
 def _module(name):
@@ -129,3 +129,6 @@ class Index:
 
     def __exit__(self, *exc):
         self.close()
+
+
+from .store import SnapshotStore
