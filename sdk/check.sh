@@ -13,6 +13,8 @@ clean/bin/python -m pip check
 cp "$root/sdk/"{test_sdk,test_client,demo}.py .
 clean/bin/python -m unittest test_sdk test_client
 clean/bin/python demo.py
+clean/bin/python -m blood_ingest.examples.offline
+clean/bin/python -m blood_ingest.examples.remote --help
 if [[ ${1:-} == --new-wiki ]]; then
     cd "$root"
     "$work/clean/bin/python" -m sdk.new_wiki > "$work/parity.jsonl"
