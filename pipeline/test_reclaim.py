@@ -84,3 +84,28 @@ class ReclaimTests(unittest.TestCase):
                        dict(started_ns=0), dict(total_ms=.006)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 check_windows([probe], [row | change])
+
+    def test_partial_prefill_cannot_announce_readiness(self):
+        import os
+        from unittest.mock import patch
+
+        # Fail on the second writeback. A single final sync would miss the
+        # budget and an incomplete file must not admit the publisher.
+        sizes = []
+        sync = os.fsync
+
+        def disk(fd):
+            self.assertFalse((self.root / "ready").exists())
+            sizes.append(os.fstat(fd).st_size)
+            if len(sizes) == 2:
+                raise OSError("writeback failed")
+            sync(fd)
+
+        def stop(_):
+            (self.root / 'stop').touch()
+
+        with patch('os.fsync', disk), self.assertRaisesRegex(OSError, "writeback failed"):
+            probe(self.root, self.group, 'id-cold', 'shelf-0', blocks=9, sleep=stop)
+        self.assertEqual(sizes, [8 << 20, 9 << 20])
+        self.assertFalse((self.root / 'ready').exists())
+        self.assertEqual(list(self.root.iterdir()), [self.group])

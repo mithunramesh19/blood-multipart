@@ -38,10 +38,13 @@ def probe(folder, group, job, worker, *, blocks=248, sleep=time.sleep):
     buffer = bytearray(os.urandom(MIB))
     # The open file has no directory entry, even if kubectl disconnects.
     with TemporaryFile(dir=folder) as cache:
-        for _ in range(blocks):
+        # Dirty pages compete with the reader before Linux can reclaim them.
+        # Finish each small batch before charging the next to this cgroup.
+        for written in range(1, blocks + 1):
             cache.write(buffer)
-        cache.flush()
-        os.fsync(cache.fileno())
+            if written % 8 == 0 or written == blocks:
+                cache.flush()
+                os.fsync(cache.fileno())
         before = counters(group)
         started = time.time_ns()
         reads = 0

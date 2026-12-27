@@ -27,8 +27,15 @@ one shelf container  ·  320 MiB shared cap
 
 Each fresh shelf runs one probe through kubectl exec inside the reader
 container. A separate sidecar would have a different memory budget.
-The probe writes a private file to a disk-backed emptyDir, flushes it,
-takes baseline counters and creates `/pressure/ready`. It rereads the
+The probe writes a private file to a disk-backed emptyDir. It flushes
+and syncs every 8 MiB, including the last partial batch. A single flush
+after 248 MiB can let dirty pages compete with the model before Linux
+can reclaim them. An [earlier run](https://github.com/mithunramesh19/blood-multipart/actions/runs/52052189737)
+lost a reader to OOM during setup. The logs establish the kill, but
+do not establish how many pages were dirty. This change keeps both
+the workload and memory limit fixed. A writeback error aborts setup.
+
+After the final sync the probe takes baseline counters and creates `/pressure/ready`. It rereads the
 file, pausing one second between passes, until the harness creates
 `/pressure/stop`. An alarm limits the process to eight minutes. Closing
 the temporary file releases its storage. No host cache flush, privileged
@@ -41,7 +48,7 @@ python -m unittest pipeline.test_reclaim
 python -m pipeline.reclaim --report < reclaim.jsonl
 ```
 
-The tests use a 1 MiB file and simulated counters. Only the second command
+The tests use 1 MiB and 9 MiB files with simulated counters. Only the second command
 evaluates a captured cluster run. It requires four distinct records, one
 for each reader in each of the cold and restarted phases.
 
