@@ -20,6 +20,20 @@ def citation(row, docs, case):
     return doc, offset, text
 
 
+def check_prediction(row, docs, case, expected):
+    actual = citation(row, docs, case)
+    if actual != expected:
+        def span(prediction):
+            doc, offset, answer = prediction
+            return doc, offset, len(answer)
+
+        raise ValueError(
+            f"Citation changed from frozen prediction: id={case['id']} phase={row['phase']} "
+            f"engine={row['engine']} mode={row.get('mode', 'stress')} producer={row['producer']} "
+            f"expected={span(expected)} actual={span(actual)}"
+        )
+
+
 def report(rows, docs, cases, baseline):
     ids = {case["id"]: i for i, case in enumerate(cases)}
     if len(ids) != 48 or len(cases) != len(ids):
@@ -47,8 +61,7 @@ def report(rows, docs, cases, baseline):
         if (key in by_id or phase not in PHASES or engine not in ENGINES or q not in ids or
                 type(producer) is not int or producer != ids[q] % 2):
             raise ValueError("Unexpected or repeated stress row")
-        if citation(row, docs, cases[ids[q]]) != frozen[q]:
-            raise ValueError("Citation changed from frozen prediction")
+        check_prediction(row, docs, cases[ids[q]], frozen[q])
         for k in ("worker", "instance", "key"):
             if not isinstance(row[k], str) or not row[k]:
                 raise ValueError(f"Invalid {k}")

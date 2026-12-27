@@ -113,3 +113,10 @@ class IDReportTests(unittest.TestCase):
                 for r in self.rows]
         with self.assertRaises(ValueError):
             self.run_report(rows)
+
+    def test_drift_distinguishes_the_by_id_arm(self):
+        self.rows[2].update(doc=1, answer="東京", correct=False)
+        with self.assertRaisesRegex(ValueError, r"id=0 phase=cold engine=blood mode=id") as failure:
+            self.run_report(self.rows)
+        self.assertIn("expected=(0, 0, 5) actual=(1, 0, 2)", str(failure.exception))
+        self.assertNotIn("東京", str(failure.exception))

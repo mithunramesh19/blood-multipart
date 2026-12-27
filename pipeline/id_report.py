@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import median
 import sys
 
-from pipeline.stress_report import ENGINES, PHASES, citation
+from pipeline.stress_report import ENGINES, PHASES, check_prediction, citation
 from sdk.src.blood_ingest.store import _key
 
 MODES = ("resend", "id")
@@ -95,8 +95,9 @@ def report(rows, docs, cases, baseline):
                 raise ValueError("Unexpected query or rebuild")
             pending.remove(key)
             producer, case = questions[row["id"]]
-            if producer != p or citation(row, docs, case) != frozen[row["id"]]:
-                raise ValueError("Producer or citation changed")
+            if producer != p:
+                raise ValueError("Producer changed")
+            check_prediction(row, docs, case, frozen[row["id"]])
             queries[key] = row
         check_cost(row, case, raw_bytes, json_bytes)
 
