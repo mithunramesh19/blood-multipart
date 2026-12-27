@@ -1,5 +1,7 @@
 # Does a fast native index improve BM25?
 
+![Direct FTS5 beats both exact posting filters](candidates.png)
+
 **Keep the worker on direct FTS5.** Building [Blood postings](README.md)
 was fast. Adding them to a fresh BM25 index made these searches slower.
 The median union retained 2,645.5 of 2,650 passages across 96 questions.
