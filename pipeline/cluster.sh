@@ -24,3 +24,4 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     echo "data=$out/answers.jsonl" >> "$GITHUB_OUTPUT"
 fi
 bash pipeline/stress.sh "$out"
+bash pipeline/id_cluster.sh "$out"

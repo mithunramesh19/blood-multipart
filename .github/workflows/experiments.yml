@@ -64,24 +64,33 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" bash lab/check.sh answers
       - name: Save the 96 cross-pod answer attempts
         if: matrix.suite == 'current'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: answers
           path: ${{ steps.cluster.outputs.data }}
           if-no-files-found: error
       - name: Save concurrent SDK answers before and after replacing both readers
         if: matrix.suite == 'current'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stress
           path: ${{ steps.cluster.outputs.stress }}
           if-no-files-found: error
       - name: Save queued answers and both sets of reader memory counters
         if: matrix.suite == 'current'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: queued
           path: |
             ${{ steps.cluster.outputs.queued }}
             ${{ steps.cluster.outputs.memory }}
+          if-no-files-found: error
+      - name: Save by-ID request and kernel counter records
+        if: matrix.suite == 'current'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: by-id
+          path: |
+            ${{ steps.cluster.outputs.by_id }}
+            ${{ steps.cluster.outputs.reclaim }}
           if-no-files-found: error
