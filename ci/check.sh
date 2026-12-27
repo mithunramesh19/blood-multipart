@@ -39,3 +39,5 @@ sh native/boundaries.sh | python -m native.boundary.report
 sh native/boundaries.sh --prefix | python -m native.boundary.report --prefix
 sh ci/compiler.sh
 sh postings/check.sh
+python -m unittest postings.test_encoder
+python -m postings.encode_bench --smoke
