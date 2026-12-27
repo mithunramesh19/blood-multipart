@@ -41,8 +41,8 @@ sh ci/compiler.sh
 sh postings/check.sh
 python -m unittest postings.test_encoder
 python -m postings.encode_bench --smoke
-bash sdk/check.sh
 bash pipeline/unseen.sh
+bash sdk/check.sh --new-wiki
 python -m unittest pipeline.test_unseen
 python -m pipeline.unseen --report < pipeline/unseen.jsonl
 PYTHONPATH=sdk/src python -m unittest pipeline.test_cache
