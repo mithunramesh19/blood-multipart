@@ -51,6 +51,7 @@ def measure(rounds):
                           python_index(pairs, len(vocabulary)).__getitem__)
                 costs[name] = (clock() - start) / 1e6
                 lookups[name] = lookup
+                del lookup  # Release both previous indexes before the next timed build.
             engines = ("fts", "python", "blood")
             rows = []
             for i, case in enumerate(cases):
