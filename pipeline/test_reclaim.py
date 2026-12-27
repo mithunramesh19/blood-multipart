@@ -61,6 +61,10 @@ class ReclaimTests(unittest.TestCase):
                 report(incomplete)
         for key, value in [('events_max', 0), ('pgscan', 0), ('pgsteal', 0),
                            ('oom', 1), ('oom_kill', 1), ('oom', None),
-                           ('max_bytes', 0), ('full_us', -1)]:
+                           ('max_bytes', 0), ('full_us', -1), ('oom_kill', False),
+                           ('stopped_ns', sample['started_ns'])]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 report([dict(rows[0], **{key: value}), *rows[1:]])
+        late = dict(rows[0], started_ns=sample['stopped_ns'], stopped_ns=sample['stopped_ns']+1)
+        with self.assertRaises(ValueError):
+            report([late, *rows[1:]])

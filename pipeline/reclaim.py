@@ -79,7 +79,8 @@ def report(rows):
         pending.remove(key)
         required = ('started_ns', 'stopped_ns', 'reads', 'current_bytes',
                     'events_max', 'pgscan', 'pgsteal')
-        if (row['max_bytes'] != LIMIT or row['oom'] != 0 or row['oom_kill'] != 0 or
+        if (row['max_bytes'] != LIMIT or
+                any(type(row[k]) is not int or row[k] for k in ('oom', 'oom_kill')) or
                 any(type(row[k]) is not int or row[k] <= 0 for k in required) or
                 row['started_ns'] >= row['stopped_ns']):
             raise ValueError(f'Expected measured reclaim without OOM in {key}')
@@ -89,6 +90,10 @@ def report(rows):
         values.append(row)
     if pending:
         raise ValueError(f'Missing readers {pending}')
+    for job in JOBS:
+        pair = [r for r in values if r['job'] == job]
+        if max(r['started_ns'] for r in pair) >= min(r['stopped_ns'] for r in pair):
+            raise ValueError(f'Reader pressure intervals did not overlap in {job}')
     fields = 'job worker reads events_max pgscan pgsteal some_us full_us peak_bytes'
     print(fields)
     for row in values:
