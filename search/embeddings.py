@@ -2,11 +2,12 @@
 import os
 from pathlib import Path
 
-from model2vec import StaticModel
 import numpy as np
 
 
 def load_model():
+    from model2vec import StaticModel
+
     return StaticModel.from_pretrained(Path(os.environ["POTION_DIR"]).resolve(strict=True))
 
 

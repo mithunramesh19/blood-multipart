@@ -10,6 +10,7 @@ python parity/check.py ./blood-multipart
 python -m unittest test_server test_workers test_load test_dashboard
 sh native/build.sh
 sh search/build_split.sh
+python -m unittest pipeline.test_worker
 python -m unittest discover -s native -t .
 python -m ci.smoke
 python -m unittest formats.test_pressure
