@@ -1,5 +1,7 @@
 # Offline Blood ingestion SDK
 
+[Use the private HTTP client](../pipeline/SNAPSHOTS.md#run-the-sdk-client)
+
 [Publish once and query by snapshot ID](STORE.md) · [Performance and design](STORE_BENCH.md)
 
 ![SDK build time and first search with exact lookup](wheel.png)

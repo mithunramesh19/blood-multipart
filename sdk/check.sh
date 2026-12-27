@@ -10,8 +10,8 @@ python -m venv clean
 unset PYTHONPATH
 clean/bin/python -m pip install --no-index --find-links . blood_ingest-*.whl
 clean/bin/python -m pip check
-cp "$root/sdk/"{test_sdk,demo}.py .
-clean/bin/python -m unittest test_sdk
+cp "$root/sdk/"{test_sdk,test_client,demo}.py .
+clean/bin/python -m unittest test_sdk test_client
 clean/bin/python demo.py
 if [[ ${1:-} == --new-wiki ]]; then
     cd "$root"

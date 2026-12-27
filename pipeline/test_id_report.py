@@ -25,6 +25,8 @@ class IDReportTests(unittest.TestCase):
                 data.update(self.baseline[i], query_ms=1, reader_ms=1)
                 if mode == "id":
                     payload = dict(snapshot_id=key)
+                else:
+                    data["built"] = False
                 payload["question"] = "Où?"
             data["request_bytes"] = len(json.dumps(payload, ensure_ascii=False,
                                                    separators=(",", ":")).encode())
@@ -71,6 +73,16 @@ class IDReportTests(unittest.TestCase):
             rows[i] = rows[i] | change
             with self.subTest(i=i, change=change), self.assertRaises(ValueError):
                 self.run_report(rows)
+
+    def test_restart_order_and_missing_build_flag(self):
+        reversed_phases = [r | {"started_ns": r["started_ns"] + 2*10**10}
+                           if r["phase"] == "cold" and r["mode"] != "publish" else r
+                           for r in self.rows]
+        with self.assertRaises(ValueError):
+            self.run_report(reversed_phases)
+        self.rows[3].pop("built")
+        with self.assertRaises(ValueError):
+            self.run_report(self.rows)
 
     def test_parallel_readers_and_real_restarts(self):
         for change in (dict(instance="cold1"), dict(started_ns=10**18 + 10**11)):

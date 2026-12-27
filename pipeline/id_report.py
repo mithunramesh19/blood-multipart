@@ -89,6 +89,8 @@ def report(rows, docs, cases, baseline):
             case = None
         else:
             key = phase, engine, mode, row["id"]
+            if mode == "resend" and "built" not in row:
+                raise ValueError("Missing build status on full upload")
             if key not in pending or row.get("built", False) is not False:
                 raise ValueError("Unexpected query or rebuild")
             pending.remove(key)
@@ -105,6 +107,10 @@ def report(rows, docs, cases, baseline):
     for row in queries.values():
         if row["started_ns"] + 1_000_000 < end_ns(publications[row["engine"]]):
             raise ValueError("Query before publication")
+    last_cold = max(end_ns(r) for r in queries.values() if r["phase"] == "cold")
+    first_new = min(r["started_ns"] for r in queries.values() if r["phase"] == "restarted")
+    if first_new < last_cold:
+        raise ValueError("Replacement phase began before the first run ended")
     for phase in PHASES:
         windows = []
         for producer in (0, 1):

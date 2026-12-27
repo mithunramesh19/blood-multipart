@@ -1,5 +1,7 @@
 # Send the articles once, then ask by ID
 
+![Only the ID and question travel on a repeat read](by-id.png)
+
 [PR #63](https://github.com/mithunramesh19/blood-multipart/pull/63) avoided
 rebuilding a shared SQLite index. Each question still sent both articles
 to a worker that decoded and hashed them. The private Shelf service now
@@ -90,3 +92,40 @@ Keep the service private. There is no authentication, tenant isolation
 or eviction. An ID conveys identity only. Trust the directory and its
 writers, retain originals on the client and verify the echoed ID and
 citation. See [publication and failure behavior](CACHE.md).
+
+## Run the SDK client
+
+Start the private service as above, then use the installed SDK.
+
+```python
+from blood_ingest.client import SnapshotClient
+
+client = SnapshotClient("http://127.0.0.1:8080")
+docs = ["The capital of France is Paris.", "Dublin is in Ireland."]
+key = client.publish(docs, splitter="blood")
+hit = client.query(key, "What is the capital of France?")
+assert docs[hit["doc"]].startswith(hit["answer"], hit["offset"])
+print(key, hit["answer"])
+```
+
+The HTTP publish route takes two texts. The local store also accepts
+other collection sizes. The client checks the returned ID and the shape
+of the citation. It rejects oversized JSON requests before connecting
+and raises `ServiceError` on non-200 responses. It performs no retries.
+
+## Compare the two requests
+
+With both [pinned datasets](UNSEEN.md), reader, Gradio and the installed
+wheel, run `bash pipeline/local_ids.sh`. The script writes a new run
+directory, replaces both readers, and gives the second pair only the
+issued IDs and a path to the existing storage. The two producers each
+target a dedicated replica with one request in flight.
+
+The [driver](by_id.py) alternates ID lookups with a full resend against
+the same warm index. Each comparison uses the same questions and checks
+the same source coordinates as the reference. [Replay](id_report.py)
+with `python -m pipeline.id_report < /path/to/by-id.jsonl`.
+Publication is timed separately. Request bytes measure the worker JSON
+body. Upload bytes measure the documents passed through the local Gradio
+route. Neither count includes headers, framing or response bytes.
+This protocol does not measure a first-ever answer from an empty store.

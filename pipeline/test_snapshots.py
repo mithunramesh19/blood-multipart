@@ -94,6 +94,7 @@ class SnapshotTests(unittest.TestCase):
         query = {"snapshot_id": key, "question": QUESTION}
         self.post("/query", dict(query, question="notpresent"), 422)
         self.post("/query", dict(query, question="a " * 450), 400)
+        self.post("/query", dict(query, question="?" * 513), 400)
         for wrong in ((0, 28, "Paris"), (1, 27, "Paris"), (0, 27, ""), (0, 27, "Paris...")):
             with patch.object(self.first.reader, "answer", return_value=wrong):
                 self.post("/query", query, 400)
