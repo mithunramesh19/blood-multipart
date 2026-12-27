@@ -23,3 +23,4 @@ echo "Validated worker results in $out/answers.jsonl"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     echo "data=$out/answers.jsonl" >> "$GITHUB_OUTPUT"
 fi
+bash pipeline/stress.sh "$out"

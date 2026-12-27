@@ -47,3 +47,5 @@ python -m unittest pipeline.test_unseen
 python -m pipeline.unseen --report < pipeline/unseen.jsonl
 PYTHONPATH=sdk/src python -m unittest pipeline.test_cache
 PYTHONPATH=sdk/src python -m pipeline.cache_bench --smoke
+PYTHONPATH=sdk/src python -m unittest pipeline.test_shelf pipeline.test_stress_report
+python -m pipeline.stress --report < pipeline/local_stress.jsonl

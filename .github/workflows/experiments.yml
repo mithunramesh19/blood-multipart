@@ -69,3 +69,10 @@ jobs:
           name: answers
           path: ${{ steps.cluster.outputs.data }}
           if-no-files-found: error
+      - name: Save concurrent SDK answers before and after replacing both readers
+        if: matrix.suite == 'current'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress
+          path: ${{ steps.cluster.outputs.stress }}
+          if-no-files-found: error
