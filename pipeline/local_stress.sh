@@ -4,6 +4,11 @@ set -euo pipefail
 out=$(mktemp -d)
 echo "Results in $out" >&2
 base=${PORT:-18150}
+policy=${1:-burst}
+case "$policy" in
+    burst|queued) ;;
+    *) echo 'Usage: bash pipeline/local_stress.sh [burst|queued]' >&2; exit 2 ;;
+esac
 pids=()
 stop() {
     for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
@@ -17,7 +22,7 @@ for phase in cold restarted; do
         pids+=("$!")
     done
     for i in 0 1; do
-        JOB_COMPLETION_INDEX=$i python -m pipeline.stress --phase "$phase" \
+        JOB_COMPLETION_INDEX=$i python -m pipeline.stress --policy "$policy" --phase "$phase" \
             --worker "http://127.0.0.1:$((base+i))" > "$out/$phase-$i.jsonl" &
         pids+=("$!")
     done
