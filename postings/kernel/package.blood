@@ -1,0 +1,6 @@
+Package {
+    name: "kernel"
+    caps: []
+    deps: []
+    ffi: Ffi { symbols: ["invert"] }
+}
