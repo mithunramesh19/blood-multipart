@@ -54,3 +54,22 @@ class Contract(unittest.TestCase):
                 with Index(DOCS, postings="blood", encoder=encoder, ranker=ranker) as index:
                     self.assertEqual(index.lookup("rocket"), [0])
                     self.assertEqual(index.search("book"), [(1, 0, DOCS[1])])
+
+    def test_refuse_existing_snapshot_and_closed_index(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "snapshot.db"
+            with Index(DOCS) as original:
+                original.save(path)
+            with Index(["replacement"], postings="blood", ranker="blood") as replacement:
+                with self.assertRaises(FileExistsError):
+                    replacement.save(path)
+            with Index.open(path) as reopened:
+                self.assertEqual(reopened.search("rocket"), [(0, 0, DOCS[0])])
+            for index in (original, replacement, reopened):
+                index.close()
+                with self.assertRaises(ValueError):
+                    index.search("books")
+                with self.assertRaises(ValueError):
+                    index.lookup("rocket")
+                with self.assertRaises(ValueError):
+                    index.save(path)

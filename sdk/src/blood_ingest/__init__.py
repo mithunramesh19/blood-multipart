@@ -68,13 +68,19 @@ class Index:
             self.close()
             raise
 
+    def _ensure_open(self):
+        if self._db is None:
+            raise ValueError("Index is closed")
+
     @property
     def rows(self):
         """Materialize (document number, character offset, text) in passage order."""
+        self._ensure_open()
         return self._db.execute("SELECT path,start,body FROM docs ORDER BY rowid").fetchall()
 
     def search(self, question, limit=3):
         """Return ranked (document number, character offset, text) tuples."""
+        self._ensure_open()
         if type(limit) is not int or limit < 1:
             raise ValueError("Expected a positive integer limit")
         if self._ranker != "sqlite":
@@ -85,6 +91,7 @@ class Index:
 
     def lookup(self, term):
         """Return zero-based passage IDs for one exact case-folded term."""
+        self._ensure_open()
         if self._lookup is None:
             raise ValueError("This index has no exact postings")
         token = self._vocab.get(term.casefold())
@@ -92,8 +99,15 @@ class Index:
 
     def save(self, path):
         """Write just the searchable FTS5 collection to a new private file."""
-        with closing(sqlite3.connect(path)) as destination:
-            self._db.backup(destination)
+        self._ensure_open()
+        path = Path(path).absolute()
+        path.touch(mode=0o600, exist_ok=False)
+        try:
+            with closing(sqlite3.connect(path)) as destination:
+                self._db.backup(destination)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
 
     @classmethod
     def open(cls, path):
@@ -105,9 +119,12 @@ class Index:
         return obj
 
     def close(self):
-        self._db.close()
+        if self._db is not None:
+            self._db.close()
+            self._db = self._lookup = self._custom = self._vocab = None
 
     def __enter__(self):
+        self._ensure_open()
         return self
 
     def __exit__(self, *exc):
