@@ -90,11 +90,29 @@ pairs so even bytes that can't be printed as text can be compared.
 | `E` | The current file or field ends. |
 | `F` | The entire upload is complete. |
 
-The script joins consecutive `D` lines before comparing them. In the example
-below, the last hyphen arrives on its own with 11-byte reads. Both read sizes
-should yield the same three bytes, `abc`.
+### Try a complete upload and a truncated one
 
-![Two ways to read the same upload, both yielding abc](../docs/parity.svg)
+With the compiled reader in the current directory, run these in a shell.
+The last command deliberately sends an incomplete closing delimiter.
+
+```sh
+printf '%b' '--edge\r\n\r\nabc\r\n--edge--' | ./blood-multipart edge 64
+printf '%b' '--edge\r\n\r\nabc\r\n--edge--' | ./blood-multipart edge 11
+printf '%b' '--edge\r\n\r\nabc\r\n--edge-' | ./blood-multipart edge 11 || echo "exit $?"
+```
+
+| Input | Observed events, one per output line | Exit |
+| --- | --- | --- |
+| Complete, 64-byte reads | `P` → `D 616263` → `E` → `F` | 0 |
+| Complete, 11-byte reads | `P` → `D 61` → `D 6263` → `E` → `F` | 0 |
+| Missing the last hyphen, 11-byte reads | `P` → `D 61` → `D 6263` | 1 |
+
+All three runs emit `abc` (hex `61 62 63`). The first two agree because the
+script joins adjacent data events. The third emits every payload byte too,
+but the reader never confirms completion. A consumer that saves the upload
+as soon as it sees `abc` would miss the error.
+
+These two read sizes illustrate the trace format outside the automated matrix.
 
 For invalid or unfinished uploads, Blood must exit with code 1 without
 printing `F`. The script ignores any parts Blood reported before the error
