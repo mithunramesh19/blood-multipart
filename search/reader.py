@@ -24,7 +24,9 @@ class Reader:
         summed start/end logits across windows, breaking ties by retrieval order.
         """
         # Each pair needs three special tokens and more context than the stride.
-        if len(self.tokenizer.encode(question, add_special_tokens=False)) > 444:
+        # Keep the question in the truncatable (second) slot for this count.
+        # Even a clipped 512-token input still exceeds the 444-token limit.
+        if len(self.tokenizer.encode("", question, add_special_tokens=False)) > 444:
             raise ValueError("Question exceeds the reader window")
         best = None
         score = -np.inf
