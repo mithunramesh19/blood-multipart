@@ -8,6 +8,7 @@ export KIND_EXPERIMENTAL_PROVIDER=docker
 export KUBECONFIG="$out/config"
 echo "Run directory $out"
 for tool in docker kind kubectl; do command -v "$tool"; done
+if [[ ${1:-} == answers ]]; then bash pipeline/image.sh; fi
 bash lab/image.sh
 node=kindest/node:v1.32.2@sha256:142f543559cc55d64e1ab9341df08e5ced84bd2e893736da8f51320f26f5950b
 kind create cluster --name "$name" --image "$node" --wait 120s
@@ -28,3 +29,4 @@ while read -r pod; do
     echo "Verified input for $pod"
     python -m native.streams --report < "$log"
 done < "$out/pods"
+if [[ ${1:-} == answers ]]; then bash pipeline/cluster.sh "$name" "$out"; fi

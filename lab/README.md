@@ -1,5 +1,7 @@
 # Local multipart compatibility lab
 
+[Run the integrated Gradio, Kubernetes and AI suite](../pipeline/CLUSTER.md).
+
 ![Decision path for a parser replacement](suite.png)
 
 The goal is to decide whether to replace a parser in a particular service.
