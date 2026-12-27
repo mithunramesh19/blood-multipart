@@ -1,0 +1,107 @@
+# Single-node kind only. ReadWriteOnce allows several pods on one node.
+# https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shelf-data
+  labels: {lab-role: storage}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shelf
+  labels: {lab-role: storage}
+spec:
+  clusterIP: None
+  selector: {app: shelf}
+  ports:
+    - port: 8080
+---
+# Each ordinal keeps its own DNS identity across a rolling restart.
+# https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#stable-network-id
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shelf
+  labels: {lab-role: storage}
+spec:
+  serviceName: shelf
+  replicas: 2
+  selector:
+    matchLabels: {app: shelf}
+  template:
+    metadata:
+      labels: {app: shelf}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: shelf
+          image: blood-answer:local
+          imagePullPolicy: Never
+          args: ["pipeline.shelf", "--host", "0.0.0.0", "--folder", "/data"]
+          readinessProbe:
+            httpGet: {path: /ready, port: 8080}
+            periodSeconds: 2
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 500m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {mountPath: /data, name: data}
+            - {mountPath: /tmp, name: scratch}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: shelf-data}
+        - name: scratch
+          emptyDir: {sizeLimit: 128Mi}
+---
+# Kubernetes injects JOB_COMPLETION_INDEX (0 or 1) into each producer.
+# https://kubernetes.io/docs/tasks/job/indexed-parallel-processing-static/
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: stress-cold
+  labels: {lab-role: producer}
+spec:
+  completionMode: Indexed
+  completions: 2
+  parallelism: 2
+  backoffLimit: 0
+  activeDeadlineSeconds: 360
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: producer
+          image: blood-answer:local
+          imagePullPolicy: Never
+          args: ["pipeline.stress", "--phase", "cold"]
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {mountPath: /tmp, name: scratch}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 128Mi}
