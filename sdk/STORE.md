@@ -1,5 +1,9 @@
 # Publish a collection once and query by ID
 
+![Time to publish and time to reopen by ID](store.png)
+
+[Measurements and reproduction](STORE_BENCH.md)
+
 A document upload can be megabytes. Repeated questions need just a 64-character ID
 and a question when processes share the same snapshot directory.
 

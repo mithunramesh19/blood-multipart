@@ -1,5 +1,7 @@
 # Offline Blood ingestion SDK
 
+[Publish once and query by snapshot ID](STORE.md) · [Performance and design](STORE_BENCH.md)
+
 ![SDK build time and first search with exact lookup](wheel.png)
 
 One Linux x86-64 wheel serves a Python process without a Blood compiler
@@ -18,7 +20,7 @@ Network access is needed for build tools and the dependency download.
 bash sdk/build.sh dist
 python -m pip download --only-binary=:all: --no-deps --require-hashes -r parity/requirements.txt -d dist
 python -m venv /tmp/ingest-demo
-/tmp/ingest-demo/bin/python -m pip install --no-index --find-links dist blood-ingest==0.1.0
+/tmp/ingest-demo/bin/python -m pip install --no-index --find-links dist blood-ingest==0.2.0
 /tmp/ingest-demo/bin/python sdk/demo.py
 /tmp/ingest-demo/bin/python sdk/bench.py
 ```
