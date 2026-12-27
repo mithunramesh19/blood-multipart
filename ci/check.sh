@@ -36,3 +36,4 @@ python -m search.adaptive --report < search/adaptive.jsonl
 sh native/boundaries.sh | python -m native.boundary.report
 sh native/boundaries.sh --prefix | python -m native.boundary.report --prefix
 sh ci/compiler.sh
+sh postings/check.sh

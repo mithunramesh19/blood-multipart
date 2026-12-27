@@ -1,0 +1,29 @@
+namespace kernel
+
+// Each pair is (term ID, passage ID), in nondecreasing passage order.
+// The caller provides zeroed offsets and one result slot per pair.
+@export("invert")
+pub fn invert(pairs: [u64], mut offsets: [u64], mut passages: [u64]) -> u64 {
+    if offsets.len == 0 || pairs.len % 2 != 0 || pairs.len / 2 != passages.len { return 0 }
+    let i: u64 = 0
+    while i < pairs.len {
+        let term = pairs[i]
+        if term >= offsets.len - 1 || (i > 0 && pairs[i + 1] < pairs[i - 1]) { return 0 }
+        offsets[term] += 1
+        i += 2
+    }
+    // Inclusive prefix sums are exclusive end positions, including a sentinel.
+    let j: u64 = 1
+    while j < offsets.len {
+        offsets[j] += offsets[j - 1]
+        j += 1
+    }
+    // Filling backwards turns ends into starts while preserving passage order.
+    while i > 0 {
+        i -= 2
+        let term = pairs[i]
+        offsets[term] -= 1
+        passages[offsets[term]] = pairs[i + 1]
+    }
+    1
+}
