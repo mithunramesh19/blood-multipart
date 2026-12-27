@@ -1,34 +1,57 @@
 """Private single-request-at-a-time BM25 and extractive QA worker."""
 import argparse
+import json
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import json
-from resource import getrusage, RUSAGE_SELF
+from resource import RUSAGE_SELF, getrusage
 from time import perf_counter
+from typing import ClassVar
 
 from search.reader import Reader, validate_citation
 
 MAX_BYTES = 8 * 1024**2
 
 
-def validate(payload):
-    if not isinstance(payload, dict) or set(payload) != {"docs", "question", "splitter"}:
-        raise ValueError("Expected docs, question, splitter")
-    docs, question, name = payload["docs"], payload["question"], payload["splitter"]
-    if (not isinstance(docs, list) or len(docs) != 2 or
-            not all(isinstance(s, str) and s.strip() for s in [*docs, question]) or
-            len(question) > 1024 or not isinstance(name, str) or name not in ("python", "blood")):
-        raise ValueError("Invalid request")
-    for text in [*docs, question]:
-        text.encode("utf-8")  # JSON can represent unpaired surrogate code points.
+def require_fields(payload, *fields):
+    if not isinstance(payload, dict) or set(payload) != set(fields):
+        raise ValueError("Unexpected fields")
 
-    return docs, question, name
+
+def validate_docs(payload):
+    docs, name = payload["docs"], payload["splitter"]
+    if (not isinstance(docs, list) or len(docs) != 2 or
+            not all(isinstance(s, str) and s.strip() for s in docs) or
+            name not in ("python", "blood")):
+        raise ValueError("Invalid documents or splitter")
+    for text in docs:
+        text.encode("utf-8")  # JSON can represent unpaired surrogate code points.
+    return docs, name
+
+
+def validate_question(question):
+    if not isinstance(question, str) or not question.strip() or len(question) > 1024:
+        raise ValueError("Invalid question")
+    question.encode("utf-8")
+    return question
+
+
+def validate(payload):
+    require_fields(payload, "docs", "question", "splitter")
+    docs, name = validate_docs(payload)
+    return docs, validate_question(payload["question"]), name
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON key")
+    return result
 
 
 def answer(payload, reader):
     from search.blood_split import split as blood
-    from search.heldout import split, SPLITS
     from search.fts import open_fts, retrieve
+    from search.heldout import SPLITS, split
 
     docs, question, name = validate(payload)
     splitter = blood if name == "blood" else split
@@ -50,15 +73,16 @@ def answer(payload, reader):
         end = perf_counter()
     after = getrusage(RUSAGE_SELF)
     doc, offset, text = prediction
-    return dict(doc=doc, offset=offset, answer=text, passages=len(rows),
-                split_ms=(split_end-start)*1000, index_ms=(indexed-split_end)*1000,
-                query_ms=(queried-indexed)*1000, reader_ms=(end-queried)*1000,
-                cpu_ms=((after.ru_utime-before.ru_utime)+(after.ru_stime-before.ru_stime))*1000,
-                peak_rss_kib=after.ru_maxrss, minor_faults=after.ru_minflt-before.ru_minflt)
+    return {"doc": doc, "offset": offset, "answer": text, "passages": len(rows),
+                "split_ms": (split_end-start)*1000, "index_ms": (indexed-split_end)*1000,
+                "query_ms": (queried-indexed)*1000, "reader_ms": (end-queried)*1000,
+                "cpu_ms": ((after.ru_utime-before.ru_utime)+(after.ru_stime-before.ru_stime))*1000,
+                "peak_rss_kib": after.ru_maxrss, "minor_faults": after.ru_minflt-before.ru_minflt}
 
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 30
+    body_limits: ClassVar[dict[str, int]] = {"/answer": MAX_BYTES}
 
     def reply(self, status, data):
         body = json.dumps(data).encode()
@@ -77,17 +101,21 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "Unknown route"})
 
     def do_POST(self):
-        if self.path != "/answer":
+        limit = self.body_limits.get(self.path)
+        if limit is None:
             return self.reply(404, {"error": "Unknown route"})
-        if self.headers.get_content_type() != "application/json":
+        if (len(self.headers.get_all("Content-Type", [])) != 1 or
+                self.headers.get_content_type() != "application/json" or
+                "Content-Encoding" in self.headers):
             return self.reply(415, {"error": "Expected JSON"})
         lengths = self.headers.get_all("Content-Length", [])
-        if len(lengths) != 1 or "Transfer-Encoding" in self.headers:
+        if (len(lengths) != 1 or "Transfer-Encoding" in self.headers or
+                not lengths[0].isascii() or not lengths[0].isdigit()):
             return self.reply(400, {"error": "Use one Content-Length"})
         try:
             size = int(lengths[0])
-            if not 0 < size <= MAX_BYTES:
-                return self.reply(413, {"error": "Body must be 1 to 8388608 bytes"})
+            if not 0 < size <= limit:
+                return self.reply(413, {"error": f"Body must be 1 to {limit} bytes"})
             status, data = self.process(size)
         except (ValueError, RecursionError):
             return self.reply(400, {"error": "Invalid request or unsupported question"})
@@ -97,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(size)
         if len(raw) != size:
             return 400, {"error": "Incomplete request"}
-        result = self.run(json.loads(raw.decode("utf8")))
+        result = self.run(json.loads(raw.decode("utf8"), object_pairs_hook=unique_fields))
         if result is None:
             return 422, {"error": "No matching passage"}
         return 200, result
