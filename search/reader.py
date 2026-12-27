@@ -1,4 +1,5 @@
 """Extract one contiguous answer from the first three retrieved passages."""
+from dataclasses import dataclass
 import os
 from pathlib import Path
 
@@ -9,6 +10,32 @@ from tokenizers import Tokenizer
 
 class QuestionTooLong(ValueError):
     pass
+
+
+MAX_PIECES = 30
+
+
+@dataclass
+class Window:
+    """Context tokens only. Offsets are characters within the retrieved passage."""
+    rank: int
+    doc: int | str
+    base: int
+    text: str
+    offsets: list[tuple[int, int]]
+    starts: np.ndarray
+    ends: np.ndarray
+
+    def best(self):
+        score, span = -np.inf, None
+        for i, start in enumerate(self.starts):
+            j = i + self.ends[i:i + MAX_PIECES].argmax()
+            candidate = start + self.ends[j]
+            if candidate > score:
+                score = candidate
+                a, b = self.offsets[i][0], self.offsets[j][1]
+                span = self.doc, self.base + a, self.text[a:b]
+        return float(score), span
 
 
 class Reader:
@@ -34,10 +61,13 @@ class Reader:
         This SQuAD 1 reader has no calibrated abstention threshold. Compare
         summed start/end logits across windows, breaking ties by retrieval order.
         """
+        return max((w.best() for w in self.windows(question, hits)),
+                   key=lambda pair: pair[0], default=(-np.inf, None))[1]
+
+    def windows(self, question, hits):
+        """Yield each scored context once, including overflow windows."""
         self.check_question(question)
-        best = None
-        score = -np.inf
-        for doc, base, text in hits[:3]:
+        for rank, (doc, base, text) in enumerate(hits[:3], 1):
             if not text.strip():
                 continue
             pair = self.tokenizer.encode(question, text)
@@ -50,16 +80,8 @@ class Reader:
                     "input_ids": np.array([window.ids], dtype=np.int64),
                     "attention_mask": np.array([window.attention_mask], dtype=np.int64),
                 })
-                offsets = window.offsets
-                for i in range(first, last):
-                    # Only context tokens, at most 30 wordpieces per answer.
-                    j = i + ends[0, i:min(i + 30, last)].argmax()
-                    candidate = starts[0, i] + ends[0, j]
-                    if candidate > score:
-                        score = candidate
-                        a, b = offsets[i][0], offsets[j][1]
-                        best = doc, base + a, text[a:b]
-        return best
+                yield Window(rank, doc, base, text, window.offsets[first:last],
+                             starts[0, first:last], ends[0, first:last])
 
 
 def validate_citation(docs, hits, prediction):
