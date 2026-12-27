@@ -1,5 +1,7 @@
 # Which questions lose evidence when common terms stop admitting passages?
 
+![Rare terms reduce time at the cost of three top-three hits](rare.png)
+
 [The first candidate filter](CANDIDATES.md) admitted almost the entire
 collection. This experiment lets rare terms choose the candidate passages.
 **Keep direct FTS5 as the default.** The filter cut query time for both
