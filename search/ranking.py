@@ -1,19 +1,12 @@
 """Build passage indexes without exposing answer labels to retrieval."""
 from contextlib import closing
 import json
-import sqlite3
 import sys
 
 from search.embeddings import embed, load_model
+from search.fts import open_fts
 from search.heldout import corpus, split, SPLITS
 from search.lexical import fuse, retrieve
-
-
-def open_fts():
-    db = sqlite3.connect(":memory:")
-    db.execute("""CREATE VIRTUAL TABLE docs USING fts5(
-        path UNINDEXED, start UNINDEXED, body, tokenize='porter unicode61')""")
-    return db
 
 
 class Ranking:

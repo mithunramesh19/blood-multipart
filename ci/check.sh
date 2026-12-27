@@ -41,3 +41,4 @@ sh ci/compiler.sh
 sh postings/check.sh
 python -m unittest postings.test_encoder
 python -m postings.encode_bench --smoke
+bash sdk/check.sh
