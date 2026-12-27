@@ -1,5 +1,6 @@
 """Private HTTP reader. One admitted body and one active index per worker."""
 import argparse
+import re
 from http.server import ThreadingHTTPServer
 from resource import RUSAGE_SELF, getrusage
 from socket import gethostname
@@ -18,10 +19,14 @@ from pipeline.worker import (
     validate_docs,
     validate_question,
 )
-from search.reader import Reader, validate_citation
+from search.reader import QuestionTooLong, Reader, validate_citation
 
 
 class UnknownSnapshot(Exception):
+    pass
+
+
+class ReaderFailure(Exception):
     pass
 
 
@@ -42,6 +47,8 @@ class ShelfHandler(Handler):
             return super().process(size)
         except UnknownSnapshot:
             return 404, {"error": "Snapshot not found"}
+        except ReaderFailure:
+            return 500, {"error": "Snapshot or reader failure"}
         finally:
             self.server.gate.release()
 
@@ -49,20 +56,31 @@ class ShelfHandler(Handler):
         if self.path == "/snapshots":
             require_fields(payload, "docs", "splitter")
             docs, splitter = validate_docs(payload)
-            start = perf_counter()
-            key, built = self.server.store.ensure(docs, splitter=splitter)
-            return self.metrics(start, perf_counter(), snapshot_id=key, built=built)
-
-        if self.path == "/query":
+        elif self.path == "/query":
             require_fields(payload, "snapshot_id", "question")
-            question = validate_question(payload["question"])
             key = payload["snapshot_id"]
-            return self.read(key, question, perf_counter(), snapshot_id=key)
-
-        docs, question, splitter = validate(payload)
+            if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{64}", key):
+                raise ValueError("Invalid snapshot ID")
+            question = validate_question(payload["question"])
+        else:
+            docs, question, splitter = validate(payload)
         start = perf_counter()
-        key, built = self.server.store.ensure(docs, splitter=splitter)
-        return self.read(key, question, start, docs, key=key, built=built)
+        try:
+            if self.path == "/query":
+                return self.read(key, question, start, snapshot_id=key)
+            if self.path == "/answer":
+                # Only this route can write before Reader.answer checks the window.
+                self.server.reader.check_question(question)
+            key, built = self.server.store.ensure(docs, splitter=splitter)
+            if self.path == "/snapshots":
+                return self.metrics(start, perf_counter(), snapshot_id=key, built=built)
+            return self.read(key, question, start, docs, key=key, built=built)
+        except (UnknownSnapshot, QuestionTooLong):
+            raise
+        except Exception as exc:
+            # Once input has passed validation, even ValueError is a server fault.
+            self.log_error("Reader failure (%s)", type(exc).__name__)
+            raise ReaderFailure from exc
 
     def read(self, snapshot, question, start, docs=None, **fields):
         try:
@@ -77,6 +95,8 @@ class ShelfHandler(Handler):
         if prediction is None:
             return None
         doc, offset, text = prediction
+        if type(doc) is not int or type(offset) is not int or not isinstance(text, str):
+            raise ValueError("Invalid citation types")
         if docs is None:
             if not text or not any(d == doc and offset >= a and passage.startswith(text, offset - a)
                                    for d, a, passage in hits):

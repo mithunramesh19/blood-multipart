@@ -95,8 +95,34 @@ class SnapshotTests(unittest.TestCase):
         self.post("/query", dict(query, question="notpresent"), 422)
         self.post("/query", dict(query, question="a " * 450), 400)
         self.post("/query", dict(query, question="?" * 513), 400)
-        for wrong in ((0, 28, "Paris"), (1, 27, "Paris"), (0, 27, ""), (0, 27, "Paris...")):
+        for wrong in ((False, 27, "Paris"), (0, False, "The"), (0, 28, "Paris"), (1, 27, "Paris"), (0, 27, ""), (0, 27, "Paris...")):
             with patch.object(self.first.reader, "answer", return_value=wrong):
-                self.post("/query", query, 400)
+                self.post("/query", query, 500)
         body = json.dumps(query).encode().ljust(16 * 1024)
         self.assertEqual(self.post("/query", body)["answer"], "Paris")
+
+    def test_rejected_question_does_not_publish(self):
+        docs = ["This request must never be indexed.", "A second entry."]
+        for question in ("x " * 445, "?" * 513):
+            self.post("/answer", dict(UPLOAD, docs=docs, question=question), 400)
+        result = self.post("/snapshots", dict(UPLOAD, docs=docs))
+        self.assertTrue(result["built"])
+
+    def test_reader_errors_are_opaque_and_release_the_gate(self):
+        key = self.post("/snapshots", UPLOAD)["snapshot_id"]
+        query = dict(snapshot_id=key, question=QUESTION)
+        for error in (RuntimeError, ValueError, FileNotFoundError):
+            with self.subTest(error=error), patch.object(self.first.reader, "answer",
+                                                          side_effect=error("private text")):
+                body = self.post("/query", query, 500)
+                self.assertNotIn("private text", str(body))
+            self.assertEqual(self.post("/query", query)["answer"], "Paris")
+
+    def test_damaged_snapshot_is_not_a_missing_id_or_client_error(self):
+        upload = dict(UPLOAD, docs=["A separate collection", "only for this test"])
+        key = self.post("/snapshots", upload)["snapshot_id"]
+        path = self.first.store.folder / f"{key}.sqlite"
+        path.write_bytes(b"invalid database")
+        self.post("/query", dict(snapshot_id=key, question=QUESTION), 500)
+        self.post("/snapshots", upload, 500)
+        self.assertEqual(path.read_bytes(), b"invalid database")

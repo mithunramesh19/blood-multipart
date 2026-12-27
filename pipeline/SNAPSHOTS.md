@@ -83,7 +83,11 @@ A question must be nonblank and fit 1,024 characters and 444 reader
 tokens. The SDK accepts only 64 lowercase hexadecimal digits as an ID.
 
 Malformed input returns 400, an unknown ID 404, invalid size 413,
-unsupported media 415 and missing evidence 422. One worker admits one
+unsupported media 415 and missing evidence 422. A damaged index or
+reader failure returns 500 without exposing exception text. Invalid
+questions on /answer are rejected before the service creates an index.
+A valid question with no hits can still leave a published index.
+One worker admits one
 body before decoding it. A busy worker drains the request without parsing
 and replies 429 with Retry-After of one second. This gate does not bound
 socket count, tokenizer memory, disk usage or total resident memory.
