@@ -1,5 +1,7 @@
 # Should a producer send two requests to a one-slot reader?
 
+![Local burst and queued latency and correct citations per second](queue.png)
+
 [The concurrent run](STRESS.md) sent a pair of completed Gradio uploads
 together to one reader. Busy responses sleep one second before retrying.
 This comparison keeps the same reader, SDK, questions and clocks. Only
@@ -109,3 +111,22 @@ for path in sorted(Path("pipeline").glob("queued-*.jsonl")):
               sum(r["correct"] for r in batch) / seconds,
               times[ceil(.95 * len(times)) - 1], sum(r["retries"] for r in batch))
 ```
+
+## The Kubernetes comparison
+
+Run `bash lab/check.sh answers` with the [cluster prerequisites](CLUSTER.md).
+[The harness](stress.sh) runs burst first, then queued, on the same kind node.
+For each policy it uses two 1-CPU readers with **384 MiB each** and two
+1-CPU producers with 768 MiB each. Each policy gets its own snapshot
+directory, distinct Job names and fresh readers. Each Job is followed
+by pod identity and restart-count checks. The stress artifact holds the
+burst rows. The queued artifact holds queued rows and memory.jsonl.
+
+The chart above measures the two-CPU local control. For cluster results,
+compare the artifacts from a single run. Inspect memory.max for the
+402,653,184-byte cap, memory.events for reclaim and OOM counts and
+memory.peak where exposed. These counters cover the whole reader cgroup,
+including file pages and the short sampling process. Reader RSS and the
+cgroup counter measure different things. A successful run establishes
+fit for this workload. It cannot establish the minimum required memory.
+The fixed schedule order may favor later runs with warmer caches.

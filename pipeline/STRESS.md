@@ -69,7 +69,8 @@ reader processes, two snapshot keys, exactly one build per engine and
 the complete question matrix. CI uploads stress.jsonl as the stress
 artifact. It fails on changed evidence, missing work or a second build.
 
-The cluster caps each container at one CPU and 768 MiB. Process peak RSS
+The initial experiment capped each container at one CPU and 768 MiB.
+[The next experiment](QUEUE.md) halves the reader limit and compares two schedules. Process peak RSS
 excludes other pods and kernel memory. This test bounds active inference,
 leaving TCP handler threads and total disk consumption unbounded. No claim
 of safe internet exposure, cross-node failover or memory saturation.

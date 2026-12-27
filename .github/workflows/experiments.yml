@@ -76,3 +76,12 @@ jobs:
           name: stress
           path: ${{ steps.cluster.outputs.stress }}
           if-no-files-found: error
+      - name: Save queued answers and both sets of reader memory counters
+        if: matrix.suite == 'current'
+        uses: actions/upload-artifact@v4
+        with:
+          name: queued
+          path: |
+            ${{ steps.cluster.outputs.queued }}
+            ${{ steps.cluster.outputs.memory }}
+          if-no-files-found: error

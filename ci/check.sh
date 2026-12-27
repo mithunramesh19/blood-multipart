@@ -49,3 +49,7 @@ PYTHONPATH=sdk/src python -m unittest pipeline.test_cache
 PYTHONPATH=sdk/src python -m pipeline.cache_bench --smoke
 PYTHONPATH=sdk/src python -m unittest pipeline.test_shelf pipeline.test_stress_report
 python -m pipeline.stress --report < pipeline/local_stress.jsonl
+python -m unittest pipeline.test_queue
+for file in pipeline/queued-{control,single}.jsonl; do
+    python -m pipeline.stress --report < "$file"
+done
