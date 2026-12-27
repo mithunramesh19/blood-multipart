@@ -191,9 +191,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.measuring.acquire(blocking=False):
             return self.reply(409, {"error": "A comparison is already running."})
         try:
-            self.upload()
+            status, result = self.upload()
         finally:
             self.measuring.release()
+        # A client can send the next request as soon as it receives this reply.
+        self.reply(status, result)
 
     def start_load(self):
         # Only allow fixed, local workloads. Never accept target URLs.
@@ -219,15 +221,15 @@ class Handler(BaseHTTPRequestHandler):
     def upload(self):
         lengths = self.headers.get_all("Content-Length", [])
         if len(lengths) != 1 or self.headers.get("Transfer-Encoding"):
-            return self.reply(411, {"error": "Expected a fixed upload length."})
+            return 411, {"error": "Expected a fixed upload length."}
         if not re.fullmatch(r"[0-9]{1,18}", lengths[0]):
-            return self.reply(400, {"error": "Invalid upload length."})
+            return 400, {"error": "Invalid upload length."}
         length = int(lengths[0])
         boundary = self.headers.get_boundary() or ""
         if self.headers.get_content_type() != "multipart/form-data" or not re.fullmatch(
             r"[a-zA-Z0-9'()+_,./:=?-]{1,70}", boundary
         ):
-            return self.reply(400, {"error": "Expected browser FormData with a boundary."})
+            return 400, {"error": "Expected browser FormData with a boundary."}
         try:
             if length > MAX_BODY:
                 raise OverflowError
@@ -241,14 +243,14 @@ class Handler(BaseHTTPRequestHandler):
                     remaining -= len(data)
                 result = compare(body, length, boundary.encode("ascii"))
         except OverflowError:
-            return self.reply(413, {"error": "Choose a file up to 128 MiB."})
+            return 413, {"error": "Choose a file up to 128 MiB."}
         except ValueError as error:
-            return self.reply(400, {"error": str(error)})
+            return 400, {"error": str(error)}
         except (VerificationError, subprocess.CalledProcessError):
-            return self.reply(422, {"error": "Could not verify exactly one file with both parsers."})
+            return 422, {"error": "Could not verify exactly one file with both parsers."}
         except OSError:
-            return self.reply(500, {"error": "The local benchmark could not run."})
-        self.reply(200, result)
+            return 500, {"error": "The local benchmark could not run."}
+        return 200, result
 
 
 if __name__ == "__main__":
