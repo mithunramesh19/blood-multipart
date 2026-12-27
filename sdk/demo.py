@@ -1,5 +1,6 @@
 """Run offline with the installed wheel."""
-from blood_ingest import Index, parser
+from tempfile import TemporaryDirectory
+from blood_ingest import Index, SnapshotStore, parser
 
 parts = []
 callbacks = {
@@ -10,5 +11,12 @@ upload = parser("blood")(b"demo", callbacks)
 for piece in (b"--demo\r\n\r\nParis is in France.\r\n--de", b"mo--\r\n"):
     upload.write(piece)
 upload.finalize()
-with Index([part.decode() for part in parts], postings="blood") as index:
+docs = [part.decode() for part in parts]
+with Index(docs, postings="blood") as index:
     print(index.lookup("paris"), index.search("France"))
+
+with TemporaryDirectory() as folder:
+    key = SnapshotStore(folder).publish(docs)
+    reader = SnapshotStore(folder)
+    assert reader.ensure(docs) == (key, False)
+    print(key, reader.search(key, "France"))

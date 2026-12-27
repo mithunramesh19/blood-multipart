@@ -17,5 +17,6 @@ if [[ ${1:-} == --new-wiki ]]; then
     cd "$root"
     "$work/clean/bin/python" -m sdk.new_wiki > "$work/parity.jsonl"
     "$work/clean/bin/python" -m sdk.profile_wiki blood blood
+    "$work/clean/bin/python" -m sdk.store_bench --smoke > "$work/store.jsonl"
     "$work/clean/bin/python" -c 'from sdk.reuse_wiki import measure, additional; list(measure(*additional(), rounds=1))'
 fi

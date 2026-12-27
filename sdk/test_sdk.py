@@ -1,8 +1,11 @@
 from pathlib import Path
 import tempfile
+import shutil
+import sqlite3
+from contextlib import closing
 import unittest
 
-from blood_ingest import Index, parser, split
+from blood_ingest import Index, SnapshotStore, parser, split
 
 DOCS = ["# Opening\n🚀 Rocket launch", "# Notes\nLibrary books run."]
 
@@ -73,3 +76,72 @@ class Contract(unittest.TestCase):
                     index.lookup("rocket")
                 with self.assertRaises(ValueError):
                     index.save(path)
+
+
+class StoreContract(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.store = SnapshotStore(folder.name)
+
+    def test_identity_and_reopen(self):
+        for engine in ("python", "blood"):
+            key, built = self.store.ensure(iter(DOCS), splitter=engine)
+            self.assertRegex(key, r"^[0-9a-f]{64}$")
+            self.assertTrue(built)
+            self.assertEqual(self.store.ensure(DOCS, splitter=engine), (key, False))
+            self.assertEqual(self.store.publish(DOCS, splitter=engine), key)
+            with SnapshotStore(self.root).open(key) as index:
+                self.assertEqual(index.rows, [(i, 0, text) for i, text in enumerate(DOCS)])
+                self.assertEqual(self.store.search(key, "book", limit=1), [(1, 0, DOCS[1])])
+                self.assertNotEqual(self.store.publish(reversed(DOCS), splitter=engine), key)
+                self.assertEqual(index.search("rocket"), [(0, 0, DOCS[0])])
+
+    def test_invalid_id_missing_or_wrong_snapshot(self):
+        for value in (None, b"a"*64, "../snapshot", "a"*63, "a"*65, "A"*64, "g"*64, "a"*64+"\n"):
+            with self.assertRaises(ValueError):
+                self.store.open(value)
+        other = "0"*64
+        with self.assertRaises(FileNotFoundError):
+            self.store.search(other, "rocket")
+        key = self.store.publish(DOCS)
+        path = self.root / f"{key}.sqlite"
+        wrong = self.root / f"{other}.sqlite"
+        shutil.copyfile(path, wrong)
+        with self.assertRaises(ValueError):
+            self.store.open(other)
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("UPDATE snapshot SET version='old'")
+            db.commit()
+        with self.assertRaises(ValueError):
+            self.store.ensure(DOCS)
+
+    def test_bad_file_and_symlinks(self):
+        key = self.store.publish(DOCS)
+        path = self.root / f"{key}.sqlite"
+        target = path.rename(self.root / "target")
+        path.symlink_to(target)
+        with self.assertRaises(ValueError):
+            self.store.open(key)
+        with self.assertRaises(ValueError):
+            self.store.publish(DOCS)
+        path.unlink()
+        path.write_bytes(b"not a snapshot")
+        with self.assertRaises(ValueError):
+            self.store.search(key, "rocket")
+
+    def test_wrong_schema_and_symlink_lock(self):
+        key = self.store.publish(DOCS)
+        path = self.root / f"{key}.sqlite"
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("DROP TABLE docs")
+            db.execute("CREATE TABLE docs(path, start, body, rank, docs)")
+        with self.assertRaises(ValueError):
+            self.store.open(key)
+        path.unlink()
+        lock = path.with_suffix(".lock")
+        lock.unlink()
+        lock.symlink_to(self.root / "target")
+        with self.assertRaises(ValueError):
+            self.store.publish(DOCS)
