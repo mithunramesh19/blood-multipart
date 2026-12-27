@@ -42,6 +42,8 @@ sh postings/check.sh
 python -m unittest postings.test_encoder
 python -m postings.encode_bench --smoke
 bash pipeline/unseen.sh
+bash pipeline/no_answer.sh
+python -m unittest pipeline.test_reader_cases pipeline.test_unanswerable
 PYTHONPATH=sdk/src python -m unittest pipeline.test_reader_trace
 bash sdk/check.sh --new-wiki
 python -m unittest pipeline.test_unseen
