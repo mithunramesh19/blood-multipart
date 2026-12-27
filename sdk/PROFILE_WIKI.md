@@ -1,5 +1,7 @@
 # Did native postings really slow down the new-wiki build?
 
+![Build time and traced allocation peaks for the installed SDK](profile.png)
+
 The [earlier comparison](NEW_WIKI.md) had two SQLite build times per path.
 With Python encoding and inversion these were 165.84 and 151.44 ms.
 With both stages in Blood they were 363.19 and 92.76 ms. The first Blood
@@ -53,3 +55,7 @@ Blood stages peaked at 26.80 MiB during encoding and held 3.44 MiB at
 return. Case folding a joined Unicode corpus temporarily holds large buffers.
 The raw RSS counters are process lifetime peaks and include the corpus
 loader. They cannot measure these transient allocations in isolation.
+
+[The separate memory experiment](CASEFOLD.md) cut the peak to 14.70 MiB
+by folding one passage at a time. It won 7 of 16 speed comparisons. We
+kept it out of the wheel and preserved both runs for review.

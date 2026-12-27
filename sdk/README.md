@@ -93,3 +93,10 @@ The wheel includes only the selected adapters, dependency-light helpers
 and three shared libraries under blood_ingest. They use ctypes without
 linking to the CPython extension ABI. Rebuild on the target Linux baseline
 and test there before distribution. No package was published.
+
+## Does it generalize?
+
+Start with [the new article audit](../pipeline/UNSEEN.md), then compare
+[installed rankings](NEW_WIKI.md) and [the cost of each stage](PROFILE_WIKI.md).
+The [cluster experiment](../pipeline/STRESS.md) runs the installed wheel
+with a private volume and two concurrent producers.

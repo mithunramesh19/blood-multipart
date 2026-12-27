@@ -49,3 +49,6 @@ the Blood exact engine had a slower median build here. Two trials give
 limited information about variability. Keep SQLite as the default until
 the workload justifies a second index. The frozen questions check
 compatibility for these inputs only, especially for phrase handling.
+
+[Follow the anomalous build into 32 fresh processes](PROFILE_WIKI.md).
+The two-sample regression did not reproduce in that comparison.
