@@ -1,5 +1,7 @@
 # Is a native inverted index worth building?
 
+![Time to build unranked postings before and after including tokenization](build.png)
+
 After [the database comparison](../search/DATABASES.md) the database and
 ranker were still changing together. Here we remove ranking. Every path
 receives exactly the same integer pairs and must return every passage ID
