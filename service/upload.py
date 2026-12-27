@@ -23,12 +23,16 @@ DATA = b"".join(BLOCKS)
 
 
 def fixture(data, files, read):
+    width = len(data) // files
+    return multipart([data[i * width:(i + 1) * width] if i + 1 < files else data[i * width:]
+                      for i in range(files)], read)
+
+
+def multipart(payloads, read):
     parts = []
     expected = {}
-    width = len(data) // files
-    for i in range(files):
+    for i, payload in enumerate(payloads):
         name = f"input-{i}.bin"
-        payload = data[i * width:(i + 1) * width] if i + 1 < files else data[i * width:]
         expected[name] = payload
         parts.append(f'--bench\r\nContent-Disposition: form-data; name="files"; '
                      f'filename="{name}"\r\n\r\n'.encode() + payload + b"\r\n")
@@ -36,7 +40,7 @@ def fixture(data, files, read):
     return [body[i:i + read] for i in range(0, len(body), read)], expected
 
 
-async def upload(client, root, parser, chunks, expected, reject=False):
+async def upload(client, root, parser, chunks, expected, reject=False, *, received=None):
     async def stream():
         for chunk in chunks:
             yield chunk
@@ -63,8 +67,13 @@ async def upload(client, root, parser, chunks, expected, reject=False):
         if [path.name for path in paths] != list(expected):
             raise ValueError("Wrong file count, name or order")
         for path in paths:
-            if not path.is_relative_to(root) or path.read_bytes() != expected[path.name]:
+            if not path.is_relative_to(root):
+                raise ValueError("Unexpected upload path")
+            payload = path.read_bytes()
+            if payload != expected[path.name]:
                 raise ValueError("Incorrect upload path or bytes")
+            if received is not None:
+                received.append(payload)
             path.unlink()
     if any(p.is_file() for p in root.rglob("*")):
         raise ValueError("Unexpected output or leftover temporary file")
