@@ -48,7 +48,7 @@ python -m unittest pipeline.test_reclaim
 python -m pipeline.reclaim --report < reclaim.jsonl
 ```
 
-The tests use a 1 MiB file and simulated counters. Only the second command
+The tests use 1 MiB and 9 MiB files with simulated counters. Only the second command
 evaluates a captured cluster run. It requires four distinct records, one
 for each reader in each of the cold and restarted phases.
 

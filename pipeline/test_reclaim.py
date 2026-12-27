@@ -95,6 +95,7 @@ class ReclaimTests(unittest.TestCase):
         sync = os.fsync
 
         def disk(fd):
+            self.assertFalse((self.root / "ready").exists())
             sizes.append(os.fstat(fd).st_size)
             if len(sizes) == 2:
                 raise OSError("writeback failed")
