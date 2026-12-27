@@ -1,0 +1,51 @@
+name: Multipart uploads
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    name: Python tests and sample uploads
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r parity/requirements.txt
+      - run: python -m unittest discover -s parity -v
+      - run: python parity/check.py --oracle-only
+
+  integration:
+    name: Compare Blood with Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      # The reader lives on a separate branch until both PRs land.
+      - uses: actions/checkout@v5
+        with:
+          ref: a61b2d5082a55aecbf9288c2edd53d14f04e532e
+          path: reader
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r parity/requirements.txt
+      - name: Download and verify Blood 0.0.23
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-x86_64.tar.gz -o blood.tar.gz
+          echo '22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz' | sha256sum --check
+          mkdir compiler
+          tar -xzf blood.tar.gz -C compiler
+      - name: Build the reader
+        working-directory: reader
+        run: '"$RUNNER_TEMP/compiler/blood" build --release -o blood-multipart'
+      - run: python parity/check.py ./reader/blood-multipart
