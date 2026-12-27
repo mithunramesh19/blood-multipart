@@ -31,11 +31,11 @@ of filtering through Python, without changing the default worker.
 
 | Path | Extra build ms | Median query ms | 96 queries ms | Top 1 | Top 3 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| FTS5 only | 0 | 4.30 | 417.67 | 70 | 84 |
-| Python postings + FTS5 | 49.52 | 7.02 | 686.90 | 70 | 84 |
-| Blood postings + FTS5 | 2.69 | 5.94 | 576.95 | 70 | 84 |
+| FTS5 only | 0 | 4.47 | 431.39 | 70 | 84 |
+| Python postings + FTS5 | 48.90 | 7.54 | 716.12 | 70 | 84 |
+| Blood postings + FTS5 | 2.65 | 6.17 | 582.94 | 70 | 84 |
 
-Both filtered arms also cost a median 188.52 ms for shared Python token
+Both filtered arms also cost a median 208.14 ms for shared Python token
 encoding. The table excludes that cost and the common passage splitting
 and FTS5 build. [Six passes](candidates.jsonl) alternate posting build
 order and rotate the three query arms on shared Linux x86-64. Build and
