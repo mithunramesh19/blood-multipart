@@ -1,0 +1,41 @@
+namespace kernel
+
+// Each posting is a row index and its within-row frequency.
+// norm holds the length penalty. The caller zeroes scores for each query.
+@export("bm25")
+pub fn bm25(query: [u64], offsets: [u64], pairs: [u64], idf: [f64], norm: [f64],
+            mut scores: [f64], mut best: [u64]) -> u64 {
+    if offsets.len != idf.len + 1 || scores.len != norm.len || best.len != 3 { return 0 }
+    let i: u64 = 0
+    while i < query.len {
+        let term = query[i]
+        if term >= idf.len { return 0 }
+        let j = offsets[term]
+        let stop = offsets[term + 1]
+        if stop < j || stop > pairs.len || (stop - j) % 2 != 0 { return 0 }
+        while j < stop {
+            let row = pairs[j]
+            if row >= scores.len { return 0 }
+            let freq = pairs[j + 1].to_f64()
+            scores[row] += idf[term] * ((freq * 2.2) / (freq + norm[row]))
+            j += 2
+        }
+        i += 1
+    }
+    // Visit in rowid order and only move strictly lower scores down.
+    let count: u64 = 0
+    let row: u64 = 0
+    while row < scores.len {
+        if scores[row] > 0.0 {
+            let pos = count
+            while pos > 0 && scores[best[pos - 1]] < scores[row] {
+                if pos < 3 { best[pos] = best[pos - 1] }
+                pos -= 1
+            }
+            if pos < 3 { best[pos] = row }
+            if count < 3 { count += 1 }
+        }
+        row += 1
+    }
+    return count + 1
+}
