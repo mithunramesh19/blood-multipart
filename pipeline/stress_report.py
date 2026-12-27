@@ -69,7 +69,10 @@ def report(rows, docs, cases, baseline):
             x = row[k]
             if type(x) not in (float, int) or not isfinite(x) or x < 0:
                 raise ValueError(f"Invalid {k}")
-        if row["total_ms"] <= 0 or sum(row[k] for k in stages) > row["total_ms"] + .01:
+        if row["retries"] > 4:
+            raise ValueError("Retry budget exceeded")
+        minimum = sum(row[k] for k in stages) + 1000 * row["retries"]
+        if row["total_ms"] <= 0 or minimum > row["total_ms"] + .01:
             raise ValueError("Invalid request clock")
         by_id[key] = row
     if len(by_id) != 192 or len(set(keys.values())) != 2:

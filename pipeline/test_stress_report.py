@@ -21,7 +21,7 @@ class StressReportTests(unittest.TestCase):
                 for phase in ("cold", "restarted"):
                     self.rows.append(dict(result, phase=phase, engine=engine, producer=i%2,
                         worker="localhost", instance=phase+str(i%2), built=i==0 and phase=="cold",
-                        key="content-"+engine, retries=1, upload_ms=1, snapshot_ms=1,
+                        key="content-"+engine, retries=0, upload_ms=1, snapshot_ms=1,
                         query_ms=1, reader_ms=1, peak_rss_kib=1024, total_ms=5,
                         started_ns=10**18+i*10**7+(phase=="restarted")*10**10))
 
@@ -37,7 +37,8 @@ class StressReportTests(unittest.TestCase):
     def test_invalid_observation(self):
         for change in (dict(producer=True), dict(built=False), dict(key="changed"),
                        dict(instance="third"), dict(correct=False), dict(offset=1),
-                       dict(total_ms=3), dict(retries=-1), dict(started_ns=0),
+                       dict(total_ms=3), dict(retries=-1), dict(retries=1), dict(started_ns=0),
+                       dict(retries=5, total_ms=5010),
                        dict(query_ms=float("nan")), dict(doc=1, answer="Rome", correct=False)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.replay([self.rows[0] | change, *self.rows[1:]])
