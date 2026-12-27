@@ -53,3 +53,4 @@ python -m unittest pipeline.test_queue
 for file in pipeline/queued-{control,single}.jsonl; do
     python -m pipeline.stress --report < "$file"
 done
+PYTHONPATH=sdk/src python -m pipeline.adaptive_new --report < pipeline/adaptive_new.jsonl

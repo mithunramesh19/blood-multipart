@@ -100,3 +100,5 @@ Start with [the new article audit](../pipeline/UNSEEN.md), then compare
 [installed rankings](NEW_WIKI.md) and [the cost of each stage](PROFILE_WIKI.md).
 The [cluster experiment](../pipeline/STRESS.md) runs the installed wheel
 with a private volume and two concurrent producers.
+
+[Read the 192-question ranking and reader follow-up](../pipeline/ADDITIONAL.md).
