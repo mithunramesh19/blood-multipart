@@ -25,12 +25,21 @@ def audit(old: list, new: list) -> None:
         raise ValueError("Article, paragraph or question ID already in SQuAD dev")
 
 
-def cohort() -> tuple[list[str], list[dict]]:
+def cohort(sample=slice(1)) -> tuple[list[str], list[dict]]:
     folder = Path(os.environ["QA_DIR"])
     old, new = [json.loads((folder / f).read_bytes())["data"]
                 for f in ("dev.json", "new-wiki.json")]
     audit(old, new)
-    return volumes(new, slice(1))
+    return volumes(new, sample)
+
+
+def additional():
+    _, baseline = cohort()
+    docs, cases = cohort(slice(1, 5))
+    ids = {c["id"] for c in cases}
+    if len(cases) != 192 or len(ids) != 192 or ids.intersection(c["id"] for c in baseline):
+        raise ValueError("Invalid holdout")
+    return docs, cases
 
 
 async def main() -> None:

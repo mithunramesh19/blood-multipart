@@ -1,6 +1,6 @@
 import unittest
 
-from pipeline.unseen import audit, cohort
+from pipeline.unseen import additional, audit, cohort
 
 
 class UnseenTests(unittest.TestCase):
@@ -12,6 +12,18 @@ class UnseenTests(unittest.TestCase):
             self.assertTrue(case['gold'])
             for offset, text in case['gold']:
                 self.assertTrue(text and docs[case['doc']].startswith(text, offset))
+
+    def test_additional_questions(self):
+        _, primary = cohort()
+        docs, followup = additional()
+        self.assertEqual(len(followup), 192)
+        self.assertEqual(len({q["id"] for q in primary + followup}), 240)
+        # Two different IDs share a literal question. Count it explicitly.
+        self.assertEqual(len({q["question"] for q in primary + followup}), 239)
+        for case in followup:
+            self.assertTrue(case["gold"])
+            for offset, text in case["gold"]:
+                self.assertTrue(text and docs[case["doc"]].startswith(text, offset))
 
     def test_overlap(self):
         def article(title, context):
