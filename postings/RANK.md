@@ -1,5 +1,7 @@
 # When does native BM25 pay for its own preparation?
 
+![SQLite wins at 96 queries and Blood at 192](rank.png)
+
 **Keep SQLite for one upload and one question.** Blood won all six
 comparisons after serving 192 queries per snapshot and lost all six at
 96 queries. These endpoints bracket a crossover for this workload. They
