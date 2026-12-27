@@ -3,7 +3,7 @@ import ctypes as c
 from pathlib import Path
 import sys
 
-from search.heldout import split as reference
+from .heldout import split as reference
 
 
 _lib = c.CDLL(str(Path(__file__).with_name("libsplit.so")))

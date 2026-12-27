@@ -2,33 +2,20 @@
 from contextlib import closing
 import json
 from pathlib import Path
-import re
-import sqlite3
 
 from search.chunks import passages
+from search.fts import open_fts, retrieve
 from search.quality import CASES, FILES
 from search.embeddings import embed, load_model
 
 
 def build(words):
-    db = sqlite3.connect(":memory:")
-    db.execute("""CREATE VIRTUAL TABLE docs USING fts5(
-        path UNINDEXED, start UNINDEXED, body, tokenize='porter unicode61')""")
+    db = open_fts()
     for path in FILES:
         text = Path(path).read_text(encoding="utf8")
         db.executemany("INSERT INTO docs VALUES (?, ?, ?)",
                        ((path, a, text[a:b]) for a, b in passages(text, words)))
     return db
-
-
-def retrieve(db, question, limit=1, *, with_scores=False):
-    terms = re.findall(r"\w+", question)
-    if not terms:
-        return []
-    query = " OR ".join(f'"{term}"' for term in terms)
-    columns = "path, start, body, rank" if with_scores else "path, start, body"
-    return db.execute(f"""SELECT {columns} FROM docs WHERE docs MATCH ?
-                         ORDER BY rank, rowid LIMIT ?""", (query, limit)).fetchall()
 
 
 def fuse(*rankings):

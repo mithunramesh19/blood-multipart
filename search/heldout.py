@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import re
 
-from search.chunks import passages
+from .chunks import passages
 
 SPLITS = {"fixed": (0, False), "overlap": (32, False),
           "heading": (0, True), "both": (32, True)}
