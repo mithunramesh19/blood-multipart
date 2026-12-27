@@ -51,3 +51,12 @@ class Reader:
                         a, b = offsets[i][0], offsets[j][1]
                         best = doc, base + a, text[a:b]
         return best
+
+
+def validate_citation(docs, hits, prediction):
+    doc, start, text = prediction
+    if (not text or not 0 <= doc < len(docs) or start < 0 or
+            not docs[doc].startswith(text, start) or
+            not any(d == doc and start >= a and passage.startswith(text, start - a)
+                    for d, a, passage in hits)):
+        raise ValueError("Citation does not resolve inside a retrieved passage")

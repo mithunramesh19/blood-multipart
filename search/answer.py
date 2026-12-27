@@ -12,19 +12,9 @@ from formats.ingest import envelope, ingest
 from native import MultipartParser
 from search.heldout import corpus, split
 from search.ranking import Ranking
-from search.reader import Reader
+from search.reader import Reader, validate_citation
 
 PARSERS = {"python": python_multipart.MultipartParser, "blood": MultipartParser}
-
-
-def validate_citation(docs, hits, prediction):
-    doc, start, text = prediction
-    if (not text or not 0 <= doc < len(docs) or start < 0 or
-            not docs[doc].startswith(text, start) or
-            not any(d == doc and start >= a and passage.startswith(text, start - a)
-                    for d, a, passage in hits)):
-        raise ValueError("Citation does not resolve inside a retrieved passage")
-
 
 
 async def ask(parser, body, docs, case, reader, *, splitter=split):
