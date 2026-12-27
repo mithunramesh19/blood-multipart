@@ -63,3 +63,22 @@ class Demo(unittest.TestCase):
         with patch.object(server, "MAX_FILE", 1):
             self.assertEqual(self.request(HEAD + b"ab" + END)[0], 413)
         measure.assert_not_called()
+
+    def test_completed_request_does_not_block_next_upload(self):
+        sent, finish = threading.Event(), threading.Event()
+        reply = server.Handler.reply
+
+        def pause_after_send(handler, status, *args):
+            reply(handler, status, *args)
+            if status == 400:
+                sent.set()
+                finish.wait(timeout=5)
+
+        with patch.object(server.Handler, "reply", pause_after_send):
+            try:
+                self.assertEqual(self.request(b"", **{"Content-Type": "text/plain"})[0], 400)
+                self.assertTrue(sent.wait(timeout=2))
+                oversized = {"Content-Length": str(server.MAX_BODY + 1)}
+                self.assertEqual(self.request(b"", **oversized)[0], 413)
+            finally:
+                finish.set()
