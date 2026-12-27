@@ -166,10 +166,12 @@ def main():
     @return 0 if every comparison passes, 1 if any comparison fails.
     @raises SystemExit with code 2 for CLI errors or the wrong Python parser version.
     """
-    args = argparse.ArgumentParser(description=__doc__)
+    args = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     mode = args.add_mutually_exclusive_group(required=True)
-    mode.add_argument("binary", type=Path, nargs="?")
-    mode.add_argument("--oracle-only", action="store_true")
+    mode.add_argument("binary", type=Path, nargs="?",
+                      help="path to a compiled Blood reader to compare with Python")
+    mode.add_argument("--oracle-only", action="store_true",
+                      help="check Python across read sizes without running Blood")
     opts = args.parse_args()
     if python_multipart.__version__ != "0.0.37":
         args.error("Install the pinned reference from parity/requirements.txt")
