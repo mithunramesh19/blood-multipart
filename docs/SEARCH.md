@@ -167,3 +167,11 @@ ambiguous prefixes. The fastest implementation depended on read size and
 boundary length. Run `sh native/build.sh && python -m unittest native.test_boundaries`.
 Next, [put the mismatch near the start](../native/boundary/PREFIX.md) to
 see how much input Blood retains after ambiguity has ended.
+
+### [#35](https://github.com/mithunramesh19/blood-multipart/pull/35) Release a rejected prefix earlier
+
+[ba07a81](../native/boundary/PREFIX.md) measured 576 uploads. With one-byte
+reads and a 64-byte boundary, checking an early mismatch reduced peak
+pending bytes from 67 to one. A late mismatch removed the advantage.
+Run `sh native/build.sh && python -m unittest native.test_prefix`.
+Keep the current scanner until a cheaper check wins on realistic read sizes.

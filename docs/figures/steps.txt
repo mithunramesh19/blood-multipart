@@ -1,0 +1,34 @@
+1|Can we tell when an upload ends?|47 bodies|5 read sizes|235 checks|Three bodies ended silently in Python. Require a completion event.|The fixture set cannot cover every possible split.
+2|Keep unfinished bytes between reads|Read bytes|Hold prefix|Emit events|A partial delimiter may still become payload on the next read.|Eight headers per part is a real compatibility limit.
+3|Verify the bytes before timing|64 MiB|Check digest|Time discard|Median elapsed time was 22.25 ms in Blood and 115.98 ms in Python.|Fresh processes include Python import time.
+4|Compare one browser upload twice|Upload once|Save bytes|Replay both|Both parsers receive identical bytes. Transfer has a separate clock.|A 128 MiB file can occupy about 256 MiB of temporary storage.
+5|Take startup out of the loop|Keep worker|Reset parser|Count bytes|A new parser isolates each connection inside a warm worker.|Length checks miss substitutions of the same size.
+6|Measure four workers under load|100 clients|4 KiB reads|1 MiB payload|Blood throughput reached 10.4× for text and 2.4× for one binary.|File count and content changed together.
+7|Inspect a burst at one client count|Set clients|Run locally|Inspect p95|The dashboard pairs latency with throughput and memory.|The heatmap shows a saved run. Only one live run fits at a time.
+8|Hold payload size constant|1 MiB|1 → 1,024 files|More headers|Blood’s throughput advantage rose from 2.17× to 10.83× at 100 clients.|The extra framing also increases bytes on the wire.
+9|Can the sender explain long waits?|Small writes|TCP_NODELAY|Count stalls|Blood waits of at least 40 ms fell from 29 and 11 to zero in both runs.|The p99 improvement varied between runs.
+10|Separate parsing from transport|Caller buffer|Blood offsets|Consume slices|The same parser serves the command line and a persistent worker.|The caller must finish with each slice before reusing its buffer.
+11|Why these two upload sizes?|256 KiB in RAM|1 MiB limit|2 MiB rolls|The sizes exercise opposite sides of Starlette’s per-file spool limit.|The larger upload also hashes eight times as many bytes.
+12|Call Blood inside Python|Python bytes|Blood offsets|Callbacks|The in-process bridge passed all 235 completion and parity checks.|Each event still crosses the language boundary.
+13|Swap the parser inside FastAPI|Same request|Swap parser|Read and hash|At 100 clients, 2 MiB throughput ratios were 0.99× and 1.04×.|Small files with one client favored Python in both runs.
+14|Reverse the experiment order|8 formats|2 sizes|Reverse order|The faster parser changed in 26 of 64 settings.|A valid upload digest tells us nothing about text extraction.
+15|Where does FastAPI spend its time?|Parse|Write + rewind|Read + hash|At 2 MiB, storage and endpoint work took 82–92% of measured time.|Direct ASGI calls exclude network costs.
+16|Trade memory for shorter waits|8 uploads|2 MiB each|Raise limit|Keeping files in memory finished sooner and added 9–12 MiB peak RSS.|The process measurement includes the client.
+17|Start work before the upload ends|First part|Private text|Validate end|Markdown was available after 327,680 of 2,359,463 wire bytes.|A failed request must discard all provisional work.
+18|Keep source coordinates through splitting|Unicode text|128 words|Source span|Character offsets remain stable across input read sizes.|A boundary can split the evidence needed for one answer.
+19|Embed documents without a network call|Local Potion|256 dimensions|Rank passages|A related passage outranked a distractor with normalized vectors.|One pair provides little evidence about retrieval quality.
+20|When can the first search succeed?|320 KiB read|Private index|Verify match|Blood finished part one earlier. Python won both median search times.|A private hit still depends on final upload validation.
+21|Profile each ingestion stage|48–55 ms split|17–18 ms embed|Tuple append|Median chunking and slicing cost more than embedding.|Appending a tuple leaves persistent index costs unmeasured.
+22|Test the per-file spill rule|2 MiB total|Vary file count|Check rollover|Only the single 2 MiB file rolled at the default limit.|This branch starts at #20. A sustained memory cap remains untested.
+23|Count time spent waiting for a slot|8 arrivals|1 → 4 slots|Validated p95|Four slots improved median previews but raised p95 from ~0.86 to ~1.4 s.|Repeat with the faster scanner before choosing a worker count.
+24|Make Python a stronger baseline|Group regex|128 words|Verify spans|The grouped matcher won 36 of 36 paired bursts with identical spans.|The shared peak cannot isolate each implementation’s memory.
+25|Does the top hit contain the answer?|6 questions|Rank files|Check snippet|Two first hits found the file. The original scoring found one snippet.|See #26 for the corrected wire-byte score of two snippets.
+26|Compare evidence across rankers|128 words|3 results|6 questions|BM25 found support for 4/6 questions. Vectors and fusion found 2/6.|A six-question sample cannot establish a general winner.
+28|Keep evidence across section breaks|Heading reset|32-word overlap|Top 3 hits|On 96 held-out questions BM25 found support for 84 versus 79 fixed.|The index grew by 666 passages. Retrieval alone cannot verify an answer.
+29|Time only verified answers|Find passage|Read answer|Verify citation|Both parsers got 15/24 exact. Blood won 15 of 30 paired successes.|Nine misses per pass have no successful latency.
+30|Amortize the Python crossing|256 parts|32 events/call|64 KiB reads|Batched Blood cut parsing and assembly from 4.83 to 1.57 ms.|Two parts gained little. This clock excludes framework storage.
+31|Which native stage made answers faster?|2 parsers|2 splitters|Same citations|The Blood splitter won all 30 paired successes with either parser.|All paths scored 15/24. The UTF-32 copy also costs memory.
+32|How much is extra evidence worth?|1 → 3 passages|41 → 46 exact|72 questions|Median reading and citation time rose from 85.5 to 254.7 ms.|Three passages gained seven answers and lost two.
+33|Preserve each historical decision|Pin commits|Isolate trees|Replay checks|31 historical PRs gained repeatable checks alongside current CI.|Snapshots check correctness. Timing still depends on the host.
+34|Can a mismatch start a new boundary?|3 scanners|3,336 splits|512 timed runs|All scanners held the same bytes for genuinely ambiguous prefixes.|The fastest scanner varied with read size and boundary length.
+35|Release a false prefix earlier|1-byte reads|Early mismatch|67 → 1 pending|Estimated bytes joined fell from 37,520 to 32 per 2 KiB upload.|Late mismatches erased the gain. Throughput varied.

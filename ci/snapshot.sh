@@ -58,5 +58,6 @@ with tempfile.TemporaryFile() as f:
     31) sh search/build_split.sh; python -m unittest search.test_blood_split search.test_cross_report ;;
     33) python -m unittest ci.test_replay ;;
     34) sh native/build.sh; python -m unittest native.test_boundaries ;;
+    35) sh native/build.sh; python -m unittest native.test_prefix ;;
     *) echo "No check for PR $n" >&2; exit 1 ;;
 esac
