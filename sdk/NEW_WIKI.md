@@ -9,10 +9,12 @@ questions still lack supporting evidence. No model inference runs here.
 
 Build the wheel and install it with the SDK instructions. Use that clean
 interpreter from the repository root. Set QA_DIR to a dedicated directory
-and prepare dev.json and new-wiki.json with [the original setup](../pipeline/unseen.sh).
+and fetch the two pinned datasets before running the comparison.
 Keep sdk/src off PYTHONPATH so the installed package supplies the code.
 
 ```sh
+sh search/squad.sh
+bash pipeline/unseen.sh
 python -m sdk.new_wiki > /tmp/new_wiki.jsonl
 ```
 
