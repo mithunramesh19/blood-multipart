@@ -1,0 +1,4 @@
+{"split_live": 2321073, "split_peak": 4548474, "encode_live": 6934712, "encode_peak": 6946768, "invert_live": 14087050, "invert_peak": 14088295, "sql_live": 9152615, "sql_peak": 14610340, "encoder": "python", "inversion": "python"}
+{"split_live": 2320905, "split_peak": 4548306, "encode_live": 6934544, "encode_peak": 6946600, "invert_live": 8468894, "invert_peak": 8470139, "sql_live": 3534643, "sql_peak": 8992368, "encoder": "python", "inversion": "blood"}
+{"split_live": 2321057, "split_peak": 4548458, "encode_live": 7173224, "encode_peak": 28100607, "invert_live": 14317426, "invert_peak": 14318671, "sql_live": 9223303, "sql_peak": 14840716, "encoder": "blood", "inversion": "python"}
+{"split_live": 2320881, "split_peak": 4548282, "encode_live": 7173336, "encode_peak": 28100431, "invert_live": 8699398, "invert_peak": 8708368, "sql_live": 3605275, "sql_peak": 9222688, "encoder": "blood", "inversion": "blood"}
