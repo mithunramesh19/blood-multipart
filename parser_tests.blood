@@ -114,3 +114,11 @@ test "a preamble is skipped unless it starts with a hyphen" {
     assert same("-- hi\r\n--edge\r\n\r\nx\r\n--edge--", "!", "")
     assert same("--edge--", "0F", "")
 }
+
+test "the header limit resets for each part" {
+    assert same("--edge\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\n\r\nx\r\n--edge\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\n\r\ny\r\n--edge--", "PHHHHHDNHHHHHDCF", "xy")
+}
+
+test "an opening boundary with extra bytes is rejected" {
+    assert same("--edgeX\r\n\r\nx\r\n--edge--", "!", "")
+}
