@@ -70,7 +70,10 @@ answer. A separate gold label is needed to establish correctness.
 A **warm /answer opens twice**. The SDK checks the existing snapshot,
 closes it, then opens it for search. A warm /query opens once. Timings
 include that difference as well as the skipped hash. Neither snapshot
-clock includes upload, JSON decoding or request validation. Query time
+clock includes upload, JSON decoding or request validation. The /answer
+route prechecks question length before snapshot timing. Both routes also
+check the reader window at inference. Client time includes both checks
+on /answer. Query time
 includes retrieval and closing the index. Reader time includes citation
 validation. Peak RSS is the process high-water mark. Worker is the hostname
 and instance changes at server startup. Publication returns snapshot_id and

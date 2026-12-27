@@ -64,13 +64,13 @@ class ShelfHandler(Handler):
             question = validate_question(payload["question"])
         else:
             docs, question, splitter = validate(payload)
-        start = perf_counter()
         try:
-            if self.path == "/query":
-                return self.read(key, question, start, snapshot_id=key)
             if self.path == "/answer":
                 # Only this route can write before Reader.answer checks the window.
                 self.server.reader.check_question(question)
+            start = perf_counter()
+            if self.path == "/query":
+                return self.read(key, question, start, snapshot_id=key)
             key, built = self.server.store.ensure(docs, splitter=splitter)
             if self.path == "/snapshots":
                 return self.metrics(start, perf_counter(), snapshot_id=key, built=built)
