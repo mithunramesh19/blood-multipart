@@ -9,10 +9,11 @@ sh search/build_split.sh
 sh postings/build.sh
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp sdk/{setup.py,pyproject.toml} "$stage"
+cp sdk/{setup.py,pyproject.toml,PACKAGE.md} "$stage"
 pkg="$stage/blood_ingest"
-mkdir -p "$pkg"/{native,search,postings}
-cp sdk/src/blood_ingest/*.py "$pkg/"
+mkdir -p "$pkg"/{native,search,postings,examples}
+cp sdk/src/blood_ingest/{__init__,store,client}.py sdk/CHANGELOG.md "$pkg/"
+cp sdk/examples/{offline,remote}.py "$pkg/examples/"
 cp native/{__init__.py,libmultipart.so} "$pkg/native/"
 cp search/{blood_split.py,libsplit.so,chunks.py,fts.py,heldout.py} "$pkg/search/"
 cp postings/{index.py,release.so,encoder.py,bm25.py} "$pkg/postings/"
