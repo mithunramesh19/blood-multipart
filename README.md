@@ -1,6 +1,6 @@
 # Blood Multipart
 
-[Build the offline Blood ingestion SDK](sdk/README.md) · [Try the demo](sdk/demo.py)
+[Use the Python SDK](sdk/PACKAGE.md) · [Build from source](sdk/README.md) · [Try the demo](sdk/demo.py)
 
 [Walk through the PR decisions and run their checks](ci/README.md).
 

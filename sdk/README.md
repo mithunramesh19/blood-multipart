@@ -1,5 +1,9 @@
 # Offline Blood ingestion SDK
 
+[Start with a wheel](PACKAGE.md) · [Version history](CHANGELOG.md)
+
+![What ships in the wheel](package.png)
+
 [Use the private HTTP client](../pipeline/SNAPSHOTS.md#run-the-sdk-client)
 
 [Publish once and query by snapshot ID](STORE.md) · [Performance and design](STORE_BENCH.md)

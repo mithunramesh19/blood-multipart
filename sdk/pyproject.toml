@@ -5,12 +5,20 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "blood-ingest"
 version = "0.2.0"
+readme = "PACKAGE.md"
 requires-python = ">=3.12"
 dependencies = ["python-multipart==0.0.37"]
-description = "Offline multipart parsing, passage splitting and ranked search"
+description = "Multipart parsing, passage splitting and reusable SQLite FTS5 search"
 
-[tool.setuptools.packages.find]
-include = ["blood_ingest*"]
+[project.urls]
+Repository = "https://github.com/mithunramesh19/blood-multipart"
+
+# Build from sdk/build.sh's staged tree. A raw sdk/ checkout lacks the native
+# libraries and must fail instead of producing an empty or Python-only wheel.
+[tool.setuptools]
+package-dir = {"" = "."}
+packages = ["blood_ingest", "blood_ingest.native", "blood_ingest.search", "blood_ingest.postings", "blood_ingest.examples"]
 
 [tool.setuptools.package-data]
 "*" = ["*.so"]
+blood_ingest = ["CHANGELOG.md"]
