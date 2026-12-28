@@ -47,7 +47,8 @@ check it by splitting the same uploads at every position.
 **Decision.** `finalize()` and `read_parts` raise if the last `--edge--` never arrived.
 
 **Why.** python-multipart finishes without an error in that case, so an app can save half
-an upload and report success.
+an upload and report success. An app can check for this itself, but it has to know to.
+Servers already notice a dropped connection. This covers a request that looks complete and is not.
 
 **Cost.** It is deliberately not identical to python-multipart. A client that leaves
 the marker out works there and fails here.

@@ -79,7 +79,8 @@ You can also [use the parser directly from Blood](docs/blood-api.md).
 
 - **It refuses incomplete uploads.** If the closing marker is missing, python-multipart
   finishes without an error, and a FastAPI form can answer `200 OK` with a file missing. This
-  package raises an error.
+  package raises an error. An app that calls python-multipart directly can add the same check in a
+  few lines, and a dropped connection is noticed with either one.
 - **It covers less.** It replaces the low-level parser only. There is no form object,
   temporary file handling, or base64 and quoted-printable decoding.
 - **It is not a drop-in for FastAPI's `UploadFile`.** FastAPI has no setting for the parser. Use
