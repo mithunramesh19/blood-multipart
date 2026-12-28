@@ -1,0 +1,211 @@
+"""aiohttp applications must get the same from the Blood reader as from aiohttp's own."""
+
+import asyncio
+import base64
+import unittest
+import warnings
+from inspect import isawaitable
+from unittest import mock
+
+try:
+    from aiohttp import BodyPartReader, FormData, MultipartReader, web
+    from aiohttp.streams import StreamReader
+    from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
+except ImportError as error:
+    raise unittest.SkipTest("aiohttp is not installed") from error
+
+from blood_multipart import MultipartError
+from blood_multipart.aiohttp import blood_uploads
+
+EDGE = b"----edge"
+FORM = {"Content-Type": "multipart/form-data; boundary=----edge"}
+PNG = b"\x89PNG\r\n\x1a\n\r\n------edg\r\n--" + bytes(range(256)) * 20
+
+
+def upload(*parts, end=b"--\r\n"):
+    return b"".join(b"--" + EDGE + b"\r\n" + head + b"\r\n\r\n" + body + b"\r\n"
+                    for head, body in parts) + b"--" + EDGE + end
+
+
+def named(disposition, *more):
+    return b"\r\n".join((b"Content-Disposition: form-data; " + disposition, *more))
+
+
+async def read_with(handler, body, step=None, blood=True, limit=1 << 30, headers=FORM):
+    """Run handler on a request whose body arrives step bytes at a time."""
+    content = StreamReader(mock.Mock(_reading_paused=False), 2**16, loop=asyncio.get_running_loop())
+    request = make_mocked_request("POST", "/", headers=headers, payload=content, client_max_size=limit)
+    request.protocol.max_headers, request.protocol.max_field_size = 128, 8190  # aiohttp's defaults
+
+    async def send():
+        for start in range(0, len(body), step or len(body)):
+            content.feed_data(body[start:start + (step or len(body))])
+            await asyncio.sleep(0)
+        content.feed_eof()
+
+    sending = asyncio.create_task(send())
+    try:
+        return await (blood_uploads(request, handler) if blood else handler(request))
+    finally:
+        sending.cancel()
+
+
+async def all_parts(request):
+    reader = await request.multipart()
+    assert isinstance(reader, MultipartReader)
+    out = []
+    async for part in reader:
+        assert isinstance(part, BodyPartReader)
+        out.append((part.name, part.filename, list(part.headers.items()), await part.read(decode=True)))
+    assert reader.at_eof() and await reader.next() is None
+    return out
+
+
+async def posted(request):
+    return [(name, value if isinstance(value, (str, bytearray)) else
+             (value.name, value.filename, value.content_type, value.file.read()))
+            for name, value in (await request.post()).items()]
+
+
+class SameAsAiohttp(unittest.IsolatedAsyncioTestCase):
+    async def test_every_way_of_cutting_the_body(self):
+        body = upload((named(b'name="note"'), "déjà vu".encode()),
+                      (named(b'name="image"; filename="a.png"', b"Content-Type: image/png"), PNG[:90]),
+                      (named(b'name="empty"; filename="b"'), b""),
+                      (named(b'name="list"', b"Content-Type: application/json"), b"[1]"))
+        for handler in (all_parts, posted):
+            expected = await read_with(handler, body, blood=False)
+            self.assertEqual(len(expected), 4)
+            for step in range(1, len(body) + 5, 5):
+                self.assertEqual(await read_with(handler, body, step), expected)
+
+    async def test_odd_names_and_headers(self):
+        # aiohttp warns about names it cannot read. So does this reader, through the same code.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for disposition in (b'name=plain; filename=a.txt', b'name="a\\"b"; filename="c\\\\d"',
+                            b'name="/x"; filename="/etc/passwd"', b'name="x"; filename="\\\\srv\\a"',
+                            b"name=\"u\"; filename*=UTF-8''na%C3%AFve.txt", 'name="é"; filename="日本"'.encode(),
+                            b'name="a;b"; filename="c;d"', b'name="a;b"; filename="c;d;e"', b'name="\xff"; filename="\xfe"',
+                            b'name="p%22q"; filename=""', b'filename="only"', b'name="x"; name="y"', b'x="1"'):
+            for more in ((), (b"X-A:  \t spaced \t", b"x-a: again", b"Content-Length: 1")):
+                body = upload((named(disposition, *more), b"data"))
+                with self.subTest(disposition):
+                    self.assertEqual(await read_with(all_parts, body, 7),
+                                     await read_with(all_parts, body, 7, blood=False))
+
+    async def test_encoded_parts_decode_chunk_by_chunk(self):
+        data = PNG[:1500]
+        for encoding, encoded in ((b"base64", base64.encodebytes(data)), (b"base64", base64.b64encode(data)),
+                                  (b"quoted-printable", b"a=3Db=\r\nc" * 100)):
+            body = upload((named(b'name="f"; filename="f"', b"Content-Transfer-Encoding: " + encoding), encoded))
+            expected = await read_with(all_parts, body, blood=False)
+            for step in (1, 5, 1000, None):
+                self.assertEqual(await read_with(all_parts, body, step), expected)
+
+                async def pieces(request):
+                    part = await (await request.multipart()).next()
+                    out = b""
+                    while chunk := await part.read_chunk(50):
+                        decoded = part.decode(chunk)
+                        out += await decoded if isawaitable(decoded) else decoded
+                    return out
+                self.assertEqual(await read_with(pieces, body, step), expected[0][3])
+
+    async def test_over_http(self):
+        async def reply(request):
+            return web.json_response([repr(item) for item in await posted(request)])
+
+        replies = []
+        for middlewares in ([], [blood_uploads]):
+            app = web.Application(middlewares=middlewares, client_max_size=1 << 26)
+            app.router.add_post("/", reply)
+            async with TestClient(TestServer(app)) as client:
+                got = []
+                for chunked in (None, True):
+                    form = FormData()
+                    form.add_field("overwrite", "true")
+                    form.add_field("image", PNG * 100, filename="a.png", content_type="image/png")
+                    async with client.post("/", data=form, chunked=chunked) as response:
+                        got.append(await response.json())
+                async with client.post("/", data={"not": "multipart"}) as response:
+                    got.append(await response.json())
+                replies.append(got)
+        self.assertEqual(replies[0], replies[1])
+        self.assertEqual(len(replies[0][0]), 2)
+
+
+class Reading(unittest.IsolatedAsyncioTestCase):
+    async def test_chunks_arrive_early_and_keep_to_the_size(self):
+        async def sizes(request):
+            part = await (await request.multipart()).next()
+            out = []
+            while chunk := await part.read_chunk(1000):
+                out.append(chunk)
+            self.assertTrue(part.at_eof())
+            self.assertEqual(await part.read_chunk(), b"")
+            return out
+
+        chunks = await read_with(sizes, upload((named(b'name="f"; filename="f"'), PNG)), 3000)
+        self.assertEqual(b"".join(chunks), PNG)
+        self.assertLessEqual(max(map(len, chunks)), 1000)
+
+    async def test_an_unread_part_is_skipped(self):
+        async def second(request):
+            reader = await request.multipart()
+            first = await reader.next()
+            await first.read_chunk(10)
+            part = await reader.next()
+            return await first.read_chunk(), await part.text(), await reader.next()
+
+        body = upload((named(b'name="f"; filename="f"'), PNG), (named(b'name="t"'), b"text"))
+        for step in (1, 100, None):
+            self.assertEqual(await read_with(second, body, step), (b"", "text", None))
+
+    async def test_lines(self):
+        async def lines(request):
+            part = await (await request.multipart()).next()
+            return [line async for line in aiter_lines(part)]
+
+        async def aiter_lines(part):
+            while line := await part.readline():
+                yield line
+
+        body = upload((named(b'name="f"; filename="f"'), b"one\r\n\r\ntwo\nlast"))
+        for step in (1, 5, None):
+            self.assertEqual(await read_with(lines, body, step), [b"one\r\n", b"\r\n", b"two\n", b"last"])
+
+    async def test_charset_field(self):
+        body = upload((named(b'name="_charset_"'), b"latin-1"), (named(b'name="t"'), b"\xe9t\xe9"))
+        self.assertEqual(await read_with(posted, body, 3), [("t", "été")])
+
+    async def test_size_limit(self):
+        body = upload((named(b'name="f"; filename="f"'), PNG))
+        for handler in (all_parts, posted):
+            with self.assertRaises(web.HTTPRequestEntityTooLarge):
+                await read_with(handler, body, 1000, limit=2000)
+
+    async def test_refused_uploads(self):
+        good = named(b'name="f"; filename="f"')
+        bad = [upload((good, PNG))[:cut] for cut in (1, 40, 100, 1000, -5)]
+        bad += [upload((good + b"\r\n" + more, b"x")) for more in (
+            b'Content-Disposition: form-data; name="g"', b"X: a\0b", b"no colon",
+            b"Content-Type: multipart/mixed; boundary=b", b"X: " + b"a" * 9000, b"\r\n".join([b"X: a"] * 16))]
+        for body in bad:
+            for handler in (all_parts, posted):
+                with self.subTest(body[:200]), self.assertRaises(MultipartError):
+                    await read_with(handler, body, 500)
+
+    async def test_the_request_is_left_as_it_was(self):
+        async def fail(request):
+            self.assertIn("multipart", vars(request))
+            seen.append(request)
+            raise RuntimeError("from the handler")
+
+        seen = []
+        with self.assertRaisesRegex(RuntimeError, "from the handler"):
+            await read_with(fail, upload())
+        self.assertNotIn("multipart", vars(seen[0]))
+
+
+if __name__ == "__main__":
+    unittest.main()

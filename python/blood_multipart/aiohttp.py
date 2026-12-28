@@ -1,0 +1,220 @@
+"""Read uploads in an aiohttp application, such as ComfyUI, with the Blood parser.
+
+One line covers every handler that calls request.multipart() or request.post():
+
+    app = web.Application(middlewares=[blood_uploads])
+
+A handler can also call `await multipart(request)` itself. Both give aiohttp's own
+kinds of reader, so the code that reads the parts stays as it is.
+"""
+
+import re
+import sys
+from functools import partial
+from inspect import isawaitable
+
+from aiohttp import BodyPartReader, MultipartReader, web
+from multidict import CIMultiDict, CIMultiDictProxy
+
+from ._native import BEGINS, ENDS, NOT_PLAIN, MultipartError, NativeParser
+from .streaming import _Upload
+
+# What aiohttp refuses in a header value: every control character except a tab.
+_CONTROL = re.compile(rb"[\x00-\x08\x0a-\x1f\x7f]")
+_ONCE = {"content-disposition", "content-type", "content-transfer-encoding", "content-length"}
+# Headers cut in half are read again when the rest arrives, so aiohttp's limit of 128
+# would let a slow client cost several times the CPU time. Browsers send two or three.
+_MAX_HEADERS = 16
+_NOT_BASE64 = re.compile(rb"[^A-Za-z0-9+/=]")
+
+
+def _read_headers(lines):
+    headers = CIMultiDict()
+    for line in lines.split(b"\r\n")[:-1]:
+        name, _, value = line.partition(b":")
+        name = name.decode("ascii")
+        if _CONTROL.search(value):
+            raise MultipartError(f"Control character in the header {name}")
+        if name in headers and name.lower() in _ONCE:
+            # Two readers could each believe a different one.
+            raise MultipartError(f"Repeated header {name}")
+        headers.add(name, value.strip(b" \t").decode("utf-8", "surrogateescape"))
+    return CIMultiDictProxy(headers)
+
+
+def _whole_groups(encoding, data):
+    """How many bytes of data can be decoded without the bytes that follow."""
+    if encoding == "base64":
+        # Four characters make three bytes. Line breaks in between do not count.
+        extra = len(_NOT_BASE64.sub(b"", data)) % 4
+        end = len(data)
+        while extra:
+            end -= 1
+            extra -= not _NOT_BASE64.match(data, end)
+        return end
+    # quoted-printable: an escape is = and two more characters.
+    escape = data.rfind(b"=", -2)
+    return len(data) if escape < 0 else escape
+
+
+class BloodPart(BodyPartReader):
+    """One field or file. text(), json(), form() and decode() are aiohttp's own."""
+
+    def __init__(self, reader, record):
+        flags, _, self._body, lines, self._name, self._filename, _ = record
+        super().__init__(reader._boundary, _read_headers(lines), reader._content,
+                         subtype="form-data", default_charset=reader._default_charset)
+        self._upload = reader._upload
+        self._too_large = reader._too_large
+        self._taken = 0
+        self._ended = flags & ENDS
+        # aiohttp strips leading slashes and has its own reading of rarer spellings.
+        values = f"{self._name}\n{self._filename}"
+        self._plain = not flags & NOT_PLAIN and not re.search(r"^/|[\\;\ufffd]", values, re.M)
+        encoding = self.headers.get("Content-Transfer-Encoding", "").lower()
+        self._encoding = encoding if encoding in ("base64", "quoted-printable") else None
+
+    @property
+    def name(self):
+        return self._name if self._plain else super().name
+
+    @property
+    def filename(self):
+        return self._filename if self._plain else super().filename
+
+    async def _fill(self):
+        """Wait until there are unread bytes. Return False at the end of the part."""
+        while self._taken == len(self._body):
+            if self._ended:
+                self._at_eof = True
+                self._body, self._taken = b"", 0
+                return False
+            # Let go of the old bytes before waiting for new ones.
+            self._body, self._taken = b"", 0
+            await self._more()
+        return True
+
+    async def _more(self):
+        record = next(self._upload.records, None) or await self._upload.more()
+        self._ended = record[0] & ENDS
+        self._body = self._body[self._taken:] + record[2] if self._body else record[2]
+        self._taken = 0
+
+    async def read_chunk(self, size=8192):
+        """Return up to size bytes as soon as there are any, and b"" at the end."""
+        if size < 1:
+            raise ValueError("size must be at least 1")
+        if self._at_eof or not await self._fill():
+            return b""
+        if self._encoding:
+            return await self._read_encoded(max(size, 4))
+        start, end = self._taken, self._taken + size
+        self._taken = min(end, len(self._body))
+        # A slice of a whole bytes object is the same object, not a copy.
+        return self._body[start:end]
+
+    async def _read_encoded(self, size):
+        # The application decodes each chunk on its own, so never split a group.
+        while True:
+            chunk = self._body[self._taken:self._taken + size]
+            last = self._ended and self._taken + len(chunk) == len(self._body)
+            count = len(chunk) if last else _whole_groups(self._encoding, chunk)
+            if count:
+                self._taken += count
+                return chunk[:count]
+            if len(chunk) == size:
+                size *= 2  # Nothing but line breaks around one group.
+            else:
+                await self._more()
+
+    async def read(self, *, decode=False):
+        """Return the whole part. Raise if it is over the application's client_max_size."""
+        data = bytearray()
+        while chunk := await self.read_chunk(sys.maxsize):
+            data += chunk
+            self._too_large(len(data))
+        if decode and data:
+            data = self.decode(data)
+            # A coroutine in aiohttp 3.13, a plain method before and after.
+            if isawaitable(data):
+                data = await data
+        return data
+
+    async def readline(self):
+        """Return the next line with its line break, and b"" at the end."""
+        if self._at_eof or not await self._fill():
+            return b""
+        searched = 0
+        while True:
+            end = self._body.find(b"\n", self._taken + searched) + 1
+            if end or self._ended:
+                line = self._body[self._taken:end or None]
+                self._taken += len(line)
+                return line
+            searched = len(self._body) - self._taken
+            await self._more()
+
+
+class BloodReader(MultipartReader):
+    """The parts of one multipart/form-data upload, in order."""
+
+    def __init__(self, headers, content, *, client_max_size=0, max_field_size=8190):
+        super().__init__(headers, content)
+        if self._mimetype.subtype != "form-data":
+            raise ValueError("Expected multipart/form-data")
+        self._limit = client_max_size
+        parser = NativeParser(self._boundary[2:], _MAX_HEADERS, max_field_size)
+        # As the socket delivered them: iter_any() would join them, which copies.
+        self._upload = _Upload(parser, (chunk async for chunk, _ in content.iter_chunks()))
+
+    def _too_large(self, size):
+        if 0 < self._limit < size:
+            raise web.HTTPRequestEntityTooLarge(max_size=self._limit, actual_size=size)
+
+    async def next(self):
+        """Return the next part, or None at the end. Skips what is left of the current one."""
+        while not self._at_eof:
+            if self._last_part is not None:
+                await self._last_part.release()
+                self._last_part = None
+            record = next(self._upload.records, None) or await self._upload.more()
+            if record is None:
+                self._at_eof = True
+                break
+            if not record[0] & BEGINS:
+                continue
+            part = BloodPart(self, record)
+            if part.headers.get("Content-Type", "").lower().startswith("multipart/"):
+                raise MultipartError("A part that is itself multipart is not supported")
+            if part.name != "_charset_":
+                self._last_part = part
+                return part
+            # RFC 7578 section 4.6: this field names the encoding of the others.
+            charset = b""
+            while chunk := await part.read_chunk(32):
+                charset += chunk
+                if len(charset) > 31:
+                    raise MultipartError("Invalid default charset")
+            self._default_charset = charset.strip().decode("ascii", "replace")
+            self._last_part = part
+        return None
+
+
+async def multipart(request):
+    """Like request.multipart(), for a multipart/form-data request."""
+    return BloodReader(request.headers, request.content, client_max_size=request.client_max_size,
+                       max_field_size=getattr(request.protocol, "max_field_size", 8190))
+
+
+@web.middleware
+async def blood_uploads(request, handler):
+    """Make request.multipart() and request.post() read form uploads with Blood."""
+    if request.content_type != "multipart/form-data":
+        return await handler(request)
+    # Only this request changes. aiohttp's post() calls multipart() itself.
+    vars(request)["multipart"] = partial(multipart, request)
+    try:
+        return await handler(request)
+    finally:
+        # The request would otherwise refer to itself and stay in memory for longer.
+        del vars(request)["multipart"]

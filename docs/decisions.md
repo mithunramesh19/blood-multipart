@@ -124,6 +124,18 @@ your code sees it. The tests still do the swap, to prove the callback class is c
 
 **Cost.** An app has to change its upload function to benefit.
 
+### aiohttp apps switch with one line
+
+**Decision.** For [aiohttp](https://docs.aiohttp.org), the package has a middleware, a function that aiohttp runs
+around every request. It makes `request.multipart()` use Blood for that request only.
+
+**Why.** aiohttp reads uploads with its own Python code, several steps per file, so
+it has more to gain than FastAPI. ComfyUI runs on it. aiohttp's `request.post()` calls `request.multipart()`
+itself, so forms are covered too, and an app's upload code does not change.
+
+**Cost.** The reader extends aiohttp's own classes and relies on some of their internal names. The tests compare
+the two readers on the same uploads, so an aiohttp upgrade that breaks this shows up there.
+
 ### Asking for the next piece is what reads the next piece
 
 **Decision.** `read_parts` never reads ahead.
