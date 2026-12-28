@@ -117,12 +117,15 @@ class _Upload:
         self._require_open()
         self._failed = True
         parser = self._parser
+        empty = False
         while not parser.unread:
             try:
                 chunk = await anext(self._chunks)
-                if not chunk:
+                if not chunk and empty:
                     # A source that never runs out of empty chunks must not block other tasks.
+                    # One is normal: Starlette ends every upload with it, and a pause costs time.
                     await sleep(0)
+                empty = not chunk
             except StopAsyncIteration:
                 parser.finish()
                 return None
