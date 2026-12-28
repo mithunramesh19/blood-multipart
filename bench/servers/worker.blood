@@ -1,0 +1,135 @@
+namespace servers
+
+// The benchmark client sends only fixed-length, single-request connections.
+// Require its exact media type and boundary. Zero means unsupported framing.
+priv fn upload_length(d: [u8]) -> u64 {
+    if d.len == 0 { return 0 }
+    let at: u64 = 0
+    let first = std.bytes.next_line(d, mut at)
+    if !(std.bytes.cmp(d[..first], "POST /upload HTTP/1.1") is .Equal) { return 0 }
+    let size: u64 = 0
+    let media = false
+    while at < d.len {
+        let start = at
+        let end = std.bytes.next_line(d, mut at)
+        let colon = d.find_byte(start, end, ':')
+        if colon == start || colon == end { return 0 }
+        let i = colon + 1
+        while i < end && (d[i] == ' ' || d[i] == '\t') { i += 1 }
+        if d.eq_ignore_ascii_case(start, colon, "content-length") {
+            if size > 0 || i == end { return 0 }
+            while i < end {
+                if d[i] < '0' || d[i] > '9' { return 0 }
+                size = size * 10 + (d[i] - '0').to_u64()
+                if size > 1073741824 { return 0 }
+                i += 1
+            }
+            if size == 0 { return 0 }
+        } else if d.eq_ignore_ascii_case(start, colon, "content-type") {
+            if media || !(std.bytes.cmp(d[i..end], "multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW3") is .Equal) { return 0 }
+            media = true
+        } else if d.eq_ignore_ascii_case(start, colon, "transfer-encoding") {
+            return 0
+        }
+    }
+    if media { size } else { 0 }
+}
+
+// Without parsing, count every body byte. That control shows what receiving costs.
+// Keep any body bytes from the first read. Subsequent reads append to the
+// unconsumed tail, which can contain part of a header or boundary.
+priv fn count_upload(fd: std.os.Fd, size: u64, parse: bool, mut buf: std.bytes.Bytes) -> Option<u64>
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    buf.clear()
+    let length: u64 = 0
+    while length == 0 {
+        let previous = buf.len()
+        if std.sys.Net.recv_upto(fd, mut buf, size)? == 0 { return .None }
+        let start = if previous > 3 { previous - 3 } else { 0u64 }
+        let d = buf.view_of()
+        let end = d.find(start, d.len, "\r\n\r\n")
+        if end > 8192 { return .None }
+        if end == d.len { continue }
+        length = upload_length(d[..end + 2])
+        if length == 0 { return .None }
+        buf.consume(end + 4)
+    }
+    if buf.len() > length { return .None }
+    let left = length - buf.len()
+    let parser = match multipart.Parser.new("----WebKitFormBoundary7MA4YWxkTrZu0gW3", multipart.Limits {}) {
+        .Some(p) => p,
+        .None => return .None,
+    }
+    let total: u64 = 0
+    while true {
+        let at: u64 = 0
+        if !parse {
+            at = buf.len()
+            total += at
+        }
+        while at < buf.len() {
+            let event = parser.step(buf.view_range(at, buf.len()))
+            if event is .Invalid(_) { return .None }
+            if event is .More { break }
+            if event is .Data { total += parser.used }
+            at += parser.used
+        }
+        if left == 0 { break }
+        buf.consume(at)
+        let cap = if left < size { left } else { size }
+        let received = std.sys.Net.recv_upto(fd, mut buf, cap)?
+        if received == 0 { return .None }
+        left -= received
+    }
+    if !parse || parser.finished() { .Some(total) } else { .None }
+}
+
+priv fn reply_upload(fd: std.os.Fd, size: u64, parse: bool, mut buf: std.bytes.Bytes)
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    match count_upload(fd, size, parse, mut buf)? {
+        .Some(n) => {
+            let text = "$n"
+            std.sys.Net.send(fd, "HTTP/1.1 200 OK\r\nContent-Length: ${text.len}\r\nConnection: close\r\n\r\n$text")?
+        },
+        .None => std.sys.Net.send(fd, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?,
+    }
+}
+
+// The driver owns the loopback bind. Descriptor zero is a listening socket,
+// never a public endpoint. A disconnected client must not stop later trials.
+priv fn serve(size: u64, parse: bool) -> u8 needs { std.sys.Net, std.sys.Stdio } {
+    let listener = std.os.from_raw(0)
+    defer std.sys.Net.close_quiet(move listener)
+    let buf = std.bytes.Bytes.with_capacity(size + 8192)
+    let _ = try std.sys.Stdio.write_out("READY\n")
+    while true {
+        let fd = try { std.sys.Net.accept(listener)? } catch {
+            std.sys.IoError { .. } => return 3,
+        }
+        defer std.sys.Net.close_quiet(move fd)
+        let _ = try reply_upload(fd, size, parse, mut buf)
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Net, std.sys.Stdio } {
+    let args = std.os.args_bytes()
+    if args.len() < 1 || args.len() > 2 { return 2 }
+    let parse = args.len() == 1
+    if !parse && !std.bytes.eq(args[1], "discard") { return 2 }
+    let pos: u64 = 0
+    let size = try { std.bytes.parse_u64(args[0], 10, mut pos)? } catch {
+        std.Malformed { .. } => return 2,
+        std.Overflow {} => return 2,
+    }
+    if pos != args[0].len() || size == 0 || size > 1048576 { return 2 }
+    serve(size, parse)
+}
+
+test "worker requires an unambiguous length and the benchmark boundary" {
+    let prefix = "POST /upload HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW3\r\n"
+    assert upload_length("${prefix}Content-Length: 123\r\n") == 123
+    assert upload_length("${prefix}Content-Length: 2\r\ncontent-length: 3\r\n") == 0
+    assert upload_length("${prefix}Content-Length: 2\r\nTransfer-Encoding: chunked\r\n") == 0
+    assert upload_length("POST /upload HTTP/1.1\r\nContent-Length: 1\r\n") == 0
+}
