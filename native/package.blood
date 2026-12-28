@@ -1,0 +1,6 @@
+Package {
+    name: "bridge"
+    caps: []
+    deps: [Dep { name: "multipart", caps: [] }]
+    ffi: Ffi { symbols: ["mp_*"] }
+}

@@ -1,0 +1,80 @@
+namespace bridge
+
+// The C functions behind the Python package. Python holds a parser as a number
+// that Blood checks on every call. A stale number fails instead of reaching freed
+// memory. Python's bytes are only borrowed for the length of one call.
+
+/// Create a parser. Returns 0 for an invalid boundary.
+@export("mp_new")
+pub fn create(boundary: [u8], max_headers: u64, max_header_size: u64) -> u64 {
+    let limits = multipart.Limits { max_headers: max_headers, max_header_size: max_header_size }
+    let .Some(parser) = multipart.Parser.new(boundary, limits) else { return 0 }
+    match std.hot.try_box_new_shared(move parser) {
+        .Ok(id) => id,
+        .Err(_) => 0,
+    }
+}
+
+/// Free a parser. Returns 0 if it was already freed.
+@export("mp_close")
+pub fn close(id: u64) -> u64 {
+    if std.hot.try_box_drop<multipart.Parser>(id) { 1 } else { 0 }
+}
+
+/// Read events from data[start..] until out is full, more input is needed or
+/// the input is invalid. Returns the words written, or 0 for a bad handle.
+///
+/// Each event takes four words: its kind, the position in data where it ends,
+/// and two details. For a header they are the colon and the start of the value,
+/// counted from the start of the event. For invalid input the first is the problem.
+///
+/// Many events per call matter: one call per event cost as much as the parser saved.
+@export("mp_batch")
+pub fn batch(id: u64, data: [u8], start: u64, mut out: [u64]) -> u64 {
+    if start >= data.len || out.len < 4 { return 0 }
+    let key = std.hot.box_key<multipart.Parser>()
+    let ticket = match std.hot.try_box_ticket<multipart.Parser>(id, key) {
+        .Claimed(t) => move t,
+        .Busy => return 0,
+        .Invalid => return 0,
+    }
+    let (lease, parser) = std.hot.box_open(move ticket)
+    let at = start
+    let i: u64 = 0
+    while at < data.len && i + 4 <= out.len {
+        let (kind, a, b) = encode(parser.step(data[at..]))
+        at += parser.used
+        out[i] = kind
+        out[i + 1] = at
+        out[i + 2] = a
+        out[i + 3] = b
+        i += 4
+        if kind == MORE || kind == INVALID { break }
+    }
+    std.hot.box_restore(move lease, move parser)
+    i
+}
+
+// Keep these numbers in step with python/blood_multipart/_native.py.
+priv const MORE: u64 = 1
+priv const INVALID: u64 = 10
+
+priv fn encode(event: multipart.Event) -> (u64, u64, u64) {
+    match event {
+        .More => (MORE, 0, 0),
+        .Skip => (2, 0, 0),
+        .Begin => (3, 0, 0),
+        .Header { colon, value_start } => (4, colon, value_start),
+        .HeadersDone => (5, 0, 0),
+        .Data => (6, 0, 0),
+        .Next => (7, 0, 0),
+        .Close => (8, 0, 0),
+        .Empty => (9, 0, 0),
+        .Invalid(problem) => (INVALID, match problem {
+            .Boundary => 1,
+            .Header => 2,
+            .HeaderTooLong => 3,
+            .TooManyHeaders => 4,
+        }, 0),
+    }
+}

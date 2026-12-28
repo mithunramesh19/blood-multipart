@@ -25,22 +25,39 @@ jobs:
   integration:
     name: Compare Blood with Python
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - run: python -m pip install -r parity/requirements.txt
-      - name: Download and verify Blood 0.0.23
+      - name: Download and verify Blood 0.0.25
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-x86_64.tar.gz -o blood.tar.gz
-          echo '22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz' | sha256sum --check
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz -o blood.tar.gz
+          echo '0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84  blood.tar.gz' | sha256sum --check
           mkdir compiler
           tar -xzf blood.tar.gz -C compiler
-      - name: Test and build the reader from this checkout
+          echo "$RUNNER_TEMP/compiler" >> "$GITHUB_PATH"
+      - name: Check, test and fuzz the parser
         run: |
-          "$RUNNER_TEMP/compiler/blood" test
-          "$RUNNER_TEMP/compiler/blood" build --release -o blood-multipart
-      - run: python parity/check.py ./blood-multipart
+          blood check
+          blood lint
+          blood test
+          blood test --fuzz 20s
+      - name: Compare the command-line reader with python-multipart
+        run: |
+          python -m pip install -r parity/requirements.txt
+          blood build app.main --release -o blood-multipart
+          python parity/check.py ./blood-multipart
+      - name: Build the wheel and test it in a clean environment
+        run: |
+          sh python/build.sh --wheel
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install "$(ls dist/*.whl)[test]"
+          rm python/blood_multipart/libmultipart.so
+          "$RUNNER_TEMP/clean/bin/python" -m unittest discover -s python/tests
+      - name: Test the package inside Gradio
+        run: |
+          "$RUNNER_TEMP/clean/bin/pip" install gradio==6.34.0
+          "$RUNNER_TEMP/clean/bin/python" -m unittest python/tests/test_apps.py
