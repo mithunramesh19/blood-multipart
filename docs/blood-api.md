@@ -34,3 +34,21 @@ Add `pkg/multipart` to your workspace members and
 
 Header values are raw bytes. Only leading spaces are removed, so a value can hold tabs or
 control characters. Check values before using them in paths, logs or other headers.
+
+## Read whole parts instead of events
+
+`parser.next_piece(input, from)` answers a simpler question: which part is this, and which
+bytes belong to it? A small file takes one call instead of six. The Python package's
+`read_parts` uses it.
+
+The [`Piece`](../pkg/multipart/pieces.blood) it returns has the part's `head` if one begins, its `body`, and
+whether the part `ends`. All positions point into `input`. Then check `progress`:
+
+- `.Ready`: call again from `piece.end`.
+- `.More`: keep the bytes from `piece.end` on, and add more input. Headers are only reported whole, so
+  this can include a part's first header lines.
+- `.Invalid(problem)`: reject the upload.
+
+`head.name` and `head.filename` are filled in when `head.plain` is true. Otherwise the header is
+written in an unusual way, and you need to read it from `head.lines`. Use either `step` or
+`next_piece` for a whole upload, not both.
