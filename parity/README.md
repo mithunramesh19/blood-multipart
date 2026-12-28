@@ -50,29 +50,22 @@ checks whether Python gives the same result for all five read sizes.
 With 50 samples, expect **250/250 checks passed**. The three messages about
 unfinished uploads are expected. These commands don't run Blood.
 
-## What runs on GitHub
-
-GitHub Actions runs two checks on pull requests and pushes to `main`.
-The first runs the Python commands above. The second builds the Blood reader
-and compares it with Python on all 250 combinations of sample and read size.
-
-The [workflow](../.github/workflows/parity.yml) runs the Blood tests and builds
-the reader from the commit under test with Blood 0.0.23, so a change to the
-reader is checked before it merges.
-
 ## Compare Blood with Python
 
-To reproduce CI, install [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
+Install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
 and Clang 16 or newer. Then run these commands from the repository root.
+[GitHub Actions](../.github/workflows/parity.yml) does the same for every pull request.
 
 ```sh
 blood test
-blood build --release -o blood-multipart
+blood build app.main --release -o blood-multipart
 python3 parity/check.py ./blood-multipart
 ```
 
 The script names the sample and read size for each failure. For example,
-`chunk=1` means the reader received one byte at a time.
+`chunk=1` means the reader received one byte at a time. The
+[Python package's tests](../python/tests/test_parser.py) repeat these samples
+through the package and add 20,000 random uploads.
 
 ### How the script talks to Blood
 

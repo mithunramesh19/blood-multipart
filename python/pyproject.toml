@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blood-multipart"
+version = "0.1.0"
+description = "Read multipart uploads while they arrive, with a parser written in Blood"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+test = ["fastapi", "httpx", "python-multipart==0.0.37"]
+
+[project.urls]
+Repository = "https://github.com/mithunramesh19/blood-multipart"
+
+[tool.setuptools]
+packages = ["blood_multipart"]
+
+[tool.setuptools.package-data]
+blood_multipart = ["libmultipart.so"]
