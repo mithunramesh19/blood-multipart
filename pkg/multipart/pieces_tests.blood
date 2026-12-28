@@ -130,3 +130,9 @@ test "random uploads give the same pieces however they are split" (seed: u64, mu
         }
     }
 }
+
+test "text and then a closing boundary is an error, not an empty form" {
+    assert outlines("\r\n--edge--", ".")
+    assert outlines("x--edge\r\nA: b\r\n\r\nlost\r\n--edge--", "!")
+    assert outlines("text\r\n--edge\r\nA: b\r\n\r\nkept\r\n--edge--", "(A: b\r\n+|kept).")
+}
