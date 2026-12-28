@@ -12,8 +12,10 @@ def load(paths):
         for line in open(path):
             row = json.loads(line)
             if "body" not in row:
+                # The first line describes the run. Tell two storage servers apart.
+                suite = row["suite"] + (f" via {row['storage'].rsplit(':')[-1]}" if row["storage"] else "")
                 continue
-            key = (row["suite"], row["body"])
+            key = (suite, row["body"])
             if key not in order:
                 order.append(key)
             rows[key][row["arm"]][row["round"]] = row

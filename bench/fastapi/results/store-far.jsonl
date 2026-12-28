@@ -1,0 +1,17 @@
+{"suite": "store", "route": "/stream/store", "http": "httptools", "storage": "http://127.0.0.1:9200", "python": "3.12.3", "kernel": "6.18.44-fc-v5796"}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 0, "arm": "python#0", "median_ms": 561.730296000178, "batch_s": 2.815092747000108, "cpu_ms": 208.59947479999997, "peak_mib": 118.06640625}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 0, "arm": "blood-parts#1", "median_ms": 573.2318089999353, "batch_s": 2.8862346600001274, "cpu_ms": 208.82643040000002, "peak_mib": 110.703125}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 1, "arm": "blood-parts#1", "median_ms": 562.350615999776, "batch_s": 2.820474716000035, "cpu_ms": 208.2381406, "peak_mib": 117.44921875}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 1, "arm": "python#0", "median_ms": 563.9269210000748, "batch_s": 2.8409403860000566, "cpu_ms": 205.46078180000003, "peak_mib": 108.4453125}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 2, "arm": "python#0", "median_ms": 563.6456280001312, "batch_s": 2.8418980730000385, "cpu_ms": 211.77238219999998, "peak_mib": 117.88671875}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 2, "arm": "blood-parts#1", "median_ms": 565.8546299998761, "batch_s": 2.8617517659999976, "cpu_ms": 210.93897719999995, "peak_mib": 110.51953125}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 3, "arm": "blood-parts#1", "median_ms": 564.4074729998465, "batch_s": 2.8186892080000234, "cpu_ms": 193.1142726, "peak_mib": 108.9296875}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 3, "arm": "python#0", "median_ms": 567.4935960000766, "batch_s": 2.8457635029999437, "cpu_ms": 210.96140319999995, "peak_mib": 108.58984375}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 4, "arm": "python#0", "median_ms": 590.0258280000799, "batch_s": 2.9325522389999605, "cpu_ms": 204.761681, "peak_mib": 110.265625}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 4, "arm": "blood-parts#1", "median_ms": 576.9975799998974, "batch_s": 2.8815474589998757, "cpu_ms": 214.4127434, "peak_mib": 117.71484375}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 5, "arm": "blood-parts#1", "median_ms": 566.5992120000283, "batch_s": 2.8389949039999465, "cpu_ms": 206.2414698, "peak_mib": 118.48828125}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 5, "arm": "python#0", "median_ms": 568.8829550001628, "batch_s": 2.8620959289999064, "cpu_ms": 215.91275020000003, "peak_mib": 110.90234375}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 6, "arm": "python#0", "median_ms": 564.391612999998, "batch_s": 2.8304476160001286, "cpu_ms": 216.9644726, "peak_mib": 110.65234375}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 6, "arm": "blood-parts#1", "median_ms": 550.6307339999239, "batch_s": 2.7805868049999845, "cpu_ms": 190.6808584, "peak_mib": 109.38671875}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 7, "arm": "blood-parts#1", "median_ms": 558.6738069998773, "batch_s": 2.804070376000027, "cpu_ms": 198.78523900000005, "peak_mib": 118.15234375}
+{"suite": "store", "body": "one 64 MiB", "bytes": 67109062, "round": 7, "arm": "python#0", "median_ms": 581.811063999794, "batch_s": 2.916539499999999, "cpu_ms": 200.20114519999998, "peak_mib": 110.25}

@@ -188,15 +188,15 @@ def visit(port, path, body, expected, requests, clients=1, **pace):
 
 # name: (route, bodies with requests per visit, extra settings)
 SUITES = {
-    "stream": ("/stream/hash", {"one 256 KiB": 60, "one 2 MiB": 40, "one 64 MiB": 4, "one 64 MiB csv": 4,
-                                "10 small files": 60, "100 small files": 30, "900 small files": 8, "900 tiny files": 10}, {}),
-    "form": ("/form/hash", {"one 256 KiB": 60, "one 2 MiB": 40, "one 64 MiB": 4,
-                            "10 small files": 60, "100 small files": 20, "900 small files": 5, "900 tiny files": 5}, {}),
+    "stream": ("/stream/hash", {"one 256 KiB": 1000, "one 2 MiB": 200, "one 64 MiB": 6, "one 64 MiB csv": 6,
+                                "10 small files": 1000, "100 small files": 200, "900 small files": 20, "900 tiny files": 40}, {}),
+    "form": ("/form/hash", {"one 256 KiB": 1000, "one 2 MiB": 200, "one 64 MiB": 4,
+                            "10 small files": 1000, "100 small files": 100, "900 small files": 12, "900 tiny files": 20}, {}),
     "h11": ("/stream/hash", {"one 64 MiB": 4, "900 small files": 8}, {"http_stack": "h11"}),
     "slow": ("/stream/hash", {"one 2 MiB": 32, "100 small files": 32}, {"clients": 16, "piece": 1448, "rate": 1 * MIB}),
     "busy": ("/stream/hash", {"one 2 MiB": 200, "100 small files": 200}, {"clients": 32}),
-    "store": ("/stream/store", {"one 64 MiB": 3, "100 small files": 3}, {}),
-    "store-form": ("/form/store", {"one 64 MiB": 3, "100 small files": 3}, {}),
+    "store": ("/stream/store", {"one 64 MiB": 5, "100 small files": 5}, {}),
+    "store-form": ("/form/store", {"one 64 MiB": 5, "100 small files": 5}, {}),
 }
 
 

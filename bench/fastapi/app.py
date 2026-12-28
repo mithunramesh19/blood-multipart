@@ -2,7 +2,7 @@
 
 PARSER=python       python-multipart, the parser FastAPI uses today
 PARSER=blood        blood_multipart.MultipartParser, behind the same callbacks
-PARSER=blood-parts  blood_multipart.read_parts, the simpler interface (/stream/hash only)
+PARSER=blood-parts  blood_multipart.read_parts, the simpler interface (/stream routes only)
 PARSER=none         no parsing: the most any parser could ever save
 """
 import asyncio
@@ -112,7 +112,19 @@ async def raw(request):
     yield [("end", None)]
 
 
-source = raw if PARSER == "none" else events
+async def parts(request):
+    """The same events, taken from read_parts."""
+    try:
+        async for part in read_parts(request.headers.get("content-type", ""), request.stream()):
+            yield [("part", part.headers)]
+            async for chunk in part:
+                yield [("data", chunk)]
+            yield [("end", None)]
+    except MultipartError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+source = {"none": raw, "blood-parts": parts}.get(PARSER, events)
 
 
 async def hash_parts(request):
