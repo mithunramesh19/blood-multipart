@@ -44,6 +44,12 @@ pub fn batch(id: u64, data: [u8], start: u64, mut out: [u64]) -> u64 {
     while at < data.len && i + 4 <= out.len {
         let (kind, a, b) = encode(parser.step(data[at..]))
         at += parser.used
+        // Join neighbouring pieces of a body, or of skipped bytes. A file full of
+        // false boundaries would otherwise cost the caller one event for each.
+        if i >= 4 && (kind == SKIP || kind == DATA) && out[i - 4] == kind {
+            out[i - 3] = at
+            continue
+        }
         out[i] = kind
         out[i + 1] = at
         out[i + 2] = a
@@ -57,16 +63,18 @@ pub fn batch(id: u64, data: [u8], start: u64, mut out: [u64]) -> u64 {
 
 // Keep these numbers in step with python/blood_multipart/_native.py.
 priv const MORE: u64 = 1
+priv const SKIP: u64 = 2
+priv const DATA: u64 = 6
 priv const INVALID: u64 = 10
 
 priv fn encode(event: multipart.Event) -> (u64, u64, u64) {
     match event {
         .More => (MORE, 0, 0),
-        .Skip => (2, 0, 0),
+        .Skip => (SKIP, 0, 0),
         .Begin => (3, 0, 0),
         .Header { colon, value_start } => (4, colon, value_start),
         .HeadersDone => (5, 0, 0),
-        .Data => (6, 0, 0),
+        .Data => (DATA, 0, 0),
         .Next => (7, 0, 0),
         .Close => (8, 0, 0),
         .Empty => (9, 0, 0),

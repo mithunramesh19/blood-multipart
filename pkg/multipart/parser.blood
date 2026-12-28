@@ -117,7 +117,11 @@ priv fn match_bare_marker(p: Parser, d: [u8]) -> Match {
 /// Before the first boundary. Blank lines are fine. A body that opens with a
 /// hyphen must open with the boundary. Anything else is a preamble to skip.
 priv fn start(mut p: Parser, d: [u8]) -> Event {
-    if d[0] == '\r' || d[0] == '\n' { return cover(mut p, 1, .Skip) }
+    // Pass over a whole run at once: an event per byte would let a client keep
+    // a caller busy with nothing but blank lines.
+    let breaks: u64 = 0
+    while breaks < d.len && (d[breaks] == '\r' || d[breaks] == '\n') { breaks += 1 }
+    if breaks > 0 { return cover(mut p, breaks, .Skip) }
     if d[0] != '-' {
         p.phase = .Preamble
         return search(mut p, d)
