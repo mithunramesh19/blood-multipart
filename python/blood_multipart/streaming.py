@@ -154,14 +154,14 @@ class _Parts:
         upload = self._upload
         try:
             if part := self._part:
-                # Skip what is left of it. After a timeout this carries on where it was.
-                unread = part._first or not part._ended
-                part._first, part._dropped = b"", None
+                # Skip what is left of it. After a timeout this carries on where it was, so
+                # the part has to know first that it is no longer whole.
+                if part._first or not part._ended:
+                    part._dropped = part._dropped or "Read each part before asking for the next one"
+                    part._first = b""
                 while not part._ended:
-                    async for _ in part:
-                        pass
-                if unread:
-                    part._dropped = "Read each part before asking for the next one"
+                    record = next(upload.records, None) or await upload.more()
+                    part._ended = record[0] & ENDS
                 self._part = None
             while record := next(upload.records, None) or await upload.more():
                 if record[0] & BEGINS:

@@ -281,6 +281,40 @@ class Timeouts(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(p.name, await p.read(9)) async for p in parts], [("b", b"two")])
         self.assertEqual([p async for p in parts], [])
 
+    async def test_a_part_that_was_partly_skipped_never_passes_for_a_short_file(self):
+        for limit in (None, 2):
+            source = self.Slow(part("a", b"first")[:-2])
+            parts = read_parts(TYPE, source)
+            first = await anext(parts)
+            if limit:
+                with self.assertRaisesRegex(MultipartError, "larger than 2"):
+                    await first.read(limit)
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(anext(parts), 0.01)
+            source.send(b"second\r\n" + part("b", b"") + b"--b--", None)
+            for _ in range(2):
+                with self.assertRaises(MultipartError):
+                    await first.read(999)
+                with self.assertRaises(MultipartError):
+                    await anext(first)
+            self.assertEqual([p.name async for p in parts], ["b"])
+            with self.assertRaises(MultipartError):
+                await first.read(999)
+
+    async def test_an_earlier_part_over_its_limit_stays_refused(self):
+        first = None
+        async for p in read_parts(TYPE, chunks(part("a", b"0123") + part("b", b"") + b"--b--")):
+            if first is None:
+                first = p
+                with self.assertRaises(MultipartError):
+                    await p.read(2)
+        with self.assertRaisesRegex(MultipartError, "larger than 2"):
+            await first.read(999)
+
+    async def test_an_earlier_part_read_to_its_end_still_ends_normally(self):
+        parts = [(p, await p.read(9)) async for p in read_parts(TYPE, chunks(part("a", b"0123"), b"--b--"))]
+        self.assertEqual([await p.read(9) for p, _ in parts], [b""])
+
     async def test_an_interrupted_loop_never_ends_as_if_complete(self):
         async def stalls():
             yield part("f", b"one")
