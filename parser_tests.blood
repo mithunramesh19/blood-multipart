@@ -122,3 +122,10 @@ test "the header limit resets for each part" {
 test "an opening boundary with extra bytes is rejected" {
     assert same("--edgeX\r\n\r\nx\r\n--edge--", "!", "")
 }
+
+test "an empty part can end at the blank line after its headers" {
+    assert same("--edge\r\nA: 1\r\n\r\n--edge\r\nB: 2\r\n\r\nx\r\n--edge--", "PHNHDCF", "x")
+    assert same("--edge\r\nA: 1\r\n\r\n--edge--", "PHCF", "")
+    // A lookalike in the same place is still the start of the body.
+    assert same("--edge\r\nA: 1\r\n\r\n--edgeX\r\n--edge--", "PHDCF", "--edgeX")
+}

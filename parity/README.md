@@ -47,14 +47,14 @@ The five tests check the comparison code and sample uploads. One reads a
 text field and a file one byte at a time and checks that each keeps its own
 headers and contents. The `--oracle-only` command
 checks whether Python gives the same result for all five read sizes.
-With 47 samples, expect **235/235 checks passed**. The three messages about
+With 50 samples, expect **250/250 checks passed**. The three messages about
 unfinished uploads are expected. These commands don't run Blood.
 
 ## What runs on GitHub
 
 GitHub Actions runs two checks on pull requests and pushes to `main`.
 The first runs the Python commands above. The second builds the Blood reader
-and compares it with Python on all 235 combinations of sample and read size.
+and compares it with Python on all 250 combinations of sample and read size.
 
 The [workflow](../.github/workflows/parity.yml) runs the Blood tests and builds
 the reader from the commit under test with Blood 0.0.23, so a change to the
@@ -126,10 +126,10 @@ We copied 35 sample uploads (the `.http` files) and the Apache 2.0 license
 from [python-multipart 0.0.37](https://pypi.org/project/python-multipart/0.0.37/#files)
 by Andrew Dunham and contributors. The copies in `fixtures/` are unchanged.
 
-We added 12 cases. One includes all 256 possible byte values and patterns
+We added 15 cases. One includes all 256 possible byte values and patterns
 that look like boundaries. Five cover a missing final hyphen, a missing
 blank line after the headers, empty input, a stray line break in a header
-value and repeated headers.
+value and repeated headers. Three cover a part that has headers but no body.
 
 The last six cases check what happens when a header line is 4,224 or 4,225
 bytes long, when a part has eight or nine headers, and when a boundary is
