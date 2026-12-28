@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 
 [project.optional-dependencies]
-test = ["fastapi", "httpx", "python-multipart==0.0.37"]
+test = ["aiohttp", "fastapi", "httpx", "python-multipart==0.0.37"]
 
 [project.urls]
 Repository = "https://github.com/mithunramesh19/blood-multipart"
@@ -21,4 +21,4 @@ Repository = "https://github.com/mithunramesh19/blood-multipart"
 packages = ["blood_multipart"]
 
 [tool.setuptools.package-data]
-blood_multipart = ["libmultipart.so"]
+blood_multipart = ["_blood.abi3.so", "libmultipart.so"]

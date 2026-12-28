@@ -21,6 +21,12 @@ pub fn close(id: u64) -> u64 {
     if std.hot.try_box_drop<multipart.Parser>(id) { 1 } else { 0 }
 }
 
+/// 1 once the closing boundary has been read, 0 before that or for a bad handle.
+@export("mp_finished")
+pub fn finished(id: u64) -> u64 {
+    if (std.hot.try_with_box<multipart.Parser, bool>(id, { p => p.finished() }) ?? false) { 1 } else { 0 }
+}
+
 /// Read events from data[start..] until out is full, more input is needed or
 /// the input is invalid. Returns the words written, or 0 for a bad handle.
 ///
@@ -61,6 +67,68 @@ pub fn batch(id: u64, data: [u8], start: u64, mut out: [u64]) -> u64 {
     i
 }
 
+/// Read pieces of data[start..] until out is full, more input is needed or the
+/// input is invalid. Returns the words written, or 0 for a bad handle.
+///
+/// Each piece takes twelve words: its flags, the position where it ends, then the
+/// start and end of the body, the header lines, the name, the filename and the
+/// content type. A missing value is 0, 0. For invalid input the third word is the problem.
+@export("mp_pieces")
+pub fn pieces(id: u64, data: [u8], start: u64, mut out: [u64]) -> u64 {
+    if start >= data.len || out.len < PIECE { return 0 }
+    let key = std.hot.box_key<multipart.Parser>()
+    let ticket = match std.hot.try_box_ticket<multipart.Parser>(id, key) {
+        .Claimed(t) => move t,
+        .Busy => return 0,
+        .Invalid => return 0,
+    }
+    let (lease, parser) = std.hot.box_open(move ticket)
+    let at = start
+    let i: u64 = 0
+    while at < data.len && i + PIECE <= out.len {
+        let piece = parser.next_piece(data, at)
+        at = piece.end
+        put_piece(piece, mut out, i)
+        i += PIECE
+        if !(piece.progress is .Ready) { break }
+    }
+    std.hot.box_restore(move lease, move parser)
+    i
+}
+
+// Keep these numbers in step with python/blood_multipart/_native.py.
+priv const PIECE: u64 = 12
+priv const BEGINS: u64 = 1
+priv const ENDS: u64 = 2
+priv const NOT_PLAIN: u64 = 4
+priv const NEEDS_MORE: u64 = 8
+priv const REFUSED: u64 = 16
+
+priv fn put_piece(piece: multipart.Piece, mut out: [u64], i: u64) {
+    let flags: u64 = if piece.ends { ENDS } else { 0 }
+    let none = multipart.Span {}
+    let head = piece.head ?? multipart.Head { lines: none }
+    if piece.head is .Some(_) { flags |= BEGINS }
+    if !head.plain { flags |= NOT_PLAIN }
+    if piece.progress is .More { flags |= NEEDS_MORE }
+    out[i + 1] = piece.end
+    put_span(mut out, i + 2, piece.body)
+    put_span(mut out, i + 4, head.lines)
+    put_span(mut out, i + 6, head.name ?? none)
+    put_span(mut out, i + 8, head.filename ?? none)
+    put_span(mut out, i + 10, head.content_type ?? none)
+    if piece.progress is .Invalid(problem) {
+        flags |= REFUSED
+        out[i + 2] = code(problem)
+    }
+    out[i] = flags
+}
+
+priv fn put_span(mut out: [u64], i: u64, span: multipart.Span) {
+    out[i] = span.start
+    out[i + 1] = span.end
+}
+
 // Keep these numbers in step with python/blood_multipart/_native.py.
 priv const MORE: u64 = 1
 priv const SKIP: u64 = 2
@@ -78,11 +146,15 @@ priv fn encode(event: multipart.Event) -> (u64, u64, u64) {
         .Next => (7, 0, 0),
         .Close => (8, 0, 0),
         .Empty => (9, 0, 0),
-        .Invalid(problem) => (INVALID, match problem {
-            .Boundary => 1,
-            .Header => 2,
-            .HeaderTooLong => 3,
-            .TooManyHeaders => 4,
-        }, 0),
+        .Invalid(problem) => (INVALID, code(problem), 0),
+    }
+}
+
+priv fn code(problem: multipart.Problem) -> u64 {
+    match problem {
+        .Boundary => 1,
+        .Header => 2,
+        .HeaderTooLong => 3,
+        .TooManyHeaders => 4,
     }
 }
