@@ -70,19 +70,35 @@ HTTP libraries do not send this shape, but another client can.
 
 ### Python calls Blood inside the same process
 
-**Decision.** Blood compiles to a library that Python loads with `ctypes`, which ships with Python.
+**Decision.** Blood compiles into a Python extension module. A small C file,
+[native/python.c](../native/python.c), turns the parser's answers into Python objects.
 
 **Why.** A separate process or service would add another copy and another thing to run.
-`ctypes` needs no C code and works with any Python version.
+The first version used `ctypes`, which needs no C, but each call took about a microsecond. For uploads
+that arrive one network packet at a time, that cost more than the parser saved.
 
-**Cost.** Each call has a fixed price, so many tiny reads gain less than a few large ones.
+**Cost.** About 170 lines of C to maintain. All parsing stays in Blood. The C uses only
+Python's stable interface, so one build works on Python 3.11 and later.
 
-**What would change it.** If real apps mostly see small reads, write a C extension.
+### Small files take one answer, not six
 
-### One call returns up to 32 events
+**Decision.** For `read_parts`, Blood reports a whole part at once: its name, filename, type
+and the bytes that have arrived. One call returns up to 32 of these.
 
-**Why.** With one call per event, the cost of calling cancelled the speed of the parser. An upload of
-many small files has many events, so that is where this helps most.
+**Why.** Reporting the start, each header, the end of the headers, the data and the end separately made
+Python handle six events per file. That took longer than the parsing.
+
+**Cost.** Headers cut in half by a read are read again when the rest arrives. The header limits
+bound how much. Blood reads names only in the spelling browsers and curl use, and Python handles
+the rest, such as escaped quotes.
+
+### Nothing is kept while an upload waits
+
+**Decision.** The package drops each chunk as soon as it has been read, except for an undecided tail
+that could still become a boundary.
+
+**Why.** Thousands of slow uploads can be open at once. Keeping the last chunk would cost each of them
+64 KiB or more.
 
 ### Python holds a number, not a pointer
 

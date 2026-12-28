@@ -120,3 +120,8 @@ PYTHONPATH=python python3 -m unittest discover -s python/tests
 
 They compare 50 sample uploads at five read sizes and 20,000 random uploads with
 python-multipart 0.0.37. Every header, byte and part must match.
+
+## Licence
+
+[Apache 2.0](LICENSE). The sample uploads in `parity/fixtures` come from python-multipart,
+under [the same licence](parity/fixtures/LICENSE.txt).

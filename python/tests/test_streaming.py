@@ -1,9 +1,17 @@
 """read_parts: what an application sees while an upload arrives."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import gc
+import random
+import re
+import sys
 import unittest
 
-from blood_multipart import MultipartError, read_parts
+import python_multipart
+from python_multipart.exceptions import FormParserError
+
+from blood_multipart import MultipartError, MultipartParser, read_parts
 
 TYPE = 'multipart/form-data; boundary="b"'
 
@@ -70,7 +78,7 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
                 try:
                     async for _ in p:
                         pass
-                    await anext(p._events)
+                    await p._upload.more()
                 except MultipartError:
                     pass
 
@@ -107,6 +115,140 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
             with self.subTest(value=value), self.assertRaises(MultipartError):
                 async for _ in read_parts(value, chunks()):
                     pass
+
+    async def test_an_earlier_part_has_nothing_left(self):
+        kept = []
+        async for p in read_parts(TYPE, chunks(part("a", b"one"), part("b", b"two") + b"--b--")):
+            kept.append(p)
+            if len(kept) == 2:
+                self.assertEqual(await p.read(10), b"two")
+                self.assertEqual(await kept[0].read(10), b"")
+
+    async def test_a_source_that_breaks_cannot_pass_for_a_complete_upload(self):
+        async def broken():
+            yield part("a", b"one" * 50)[:-20]
+            raise ConnectionError
+
+        with self.assertRaisesRegex(MultipartError, "not read to its end"):
+            async for p in read_parts(TYPE, broken()):
+                with self.assertRaises(ConnectionError):
+                    await p.read(1000)
+
+    async def test_good_parts_before_a_problem_arrive_and_then_it_raises(self):
+        seen = []
+        body = part("a", b"one") + b"--b\r\nX: 1\r\n\r\ntwo\r\n--b oops"
+        with self.assertRaisesRegex(MultipartError, "Expected a boundary"):
+            async for p in read_parts(TYPE, chunks(body)):
+                seen.append(await p.read(10))
+        self.assertEqual(seen, [b"one"])
+
+
+def reference(body):
+    """What python-multipart finds: a list of (headers, body), or None if it refuses."""
+    parts, field, value, done = [], bytearray(), bytearray(), []
+
+    def header():
+        parts[-1][0][bytes(field).decode().lower()] = bytes(value).decode("utf-8", "replace")
+        field.clear()
+        value.clear()
+
+    parser = python_multipart.MultipartParser(b"b", {
+        "on_part_begin": lambda: parts.append(({}, bytearray())),
+        "on_header_field": lambda b, i, j: field.extend(b[i:j]),
+        "on_header_value": lambda b, i, j: value.extend(b[i:j]),
+        "on_header_end": header,
+        "on_part_data": lambda b, i, j: parts[-1][1].extend(b[i:j]),
+        "on_end": lambda: done.append(True),
+    })
+    try:
+        parser.write(body)
+        parser.finalize()
+    except FormParserError:
+        return None
+    return parts if done else None
+
+
+def parameter(headers, name):
+    """Read one Content-Disposition parameter the slow way, from the whole header."""
+    found = None
+    pattern = r';\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]*))'
+    for key, quoted, plain in re.findall(pattern, headers.get("content-disposition", "")):
+        if key.lower() == name:
+            found = re.sub(r'\\(["\\])', r"\1", quoted) or plain
+    return found
+
+
+class SameAsPython(unittest.IsolatedAsyncioTestCase):
+    """read_parts takes a different way through the parser than the callbacks, so compare it too."""
+
+    def random_body(self, rng):
+        values = [b"form-data", b'; name="', b'; filename="', b'"', b"a.txt", b"\\", b" ", b";", b"=",
+                  b"; name=x", b"\xc3\xa9", b"\xff", b"\t", b"; NAME=\"q\""]
+        texts = [b"\r\n--b", b"--b", b"\r\n", b"\r", b"\n", b"-", b"x" * 40, b"\x00\xff"]
+        body = b""
+        for _ in range(rng.randrange(1, 5)):
+            body += b"--b\r\n"
+            for _ in range(rng.randrange(4)):
+                name = rng.choice([b"Content-Disposition", b"content-disposition", b"Content-Type", b"X-Id"])
+                if rng.random() < 0.5:
+                    value = b'form-data; name="%s"' % rng.choice([b"", b"n", b"\xe2\x82", b"a b", b'a\\"b'])
+                    value += rng.choice([b"", b'; filename="f"', b'; filename=""', b"; filename=f", b" "])
+                else:
+                    value = b"".join(rng.choices(values, k=rng.randrange(6)))
+                body += name + b":" + b" " * rng.randrange(3) + value + b"\r\n"
+            body += b"\r\n" + b"".join(rng.choices(texts, k=rng.randrange(5))) + b"\r\n"
+        return body + rng.choice([b"--b--", b"--b--", b"--b--\r\nbye", b"--b-", b""])
+
+    async def test_random_uploads(self):
+        rng = random.Random(7)
+        accepted = 0
+        for _ in range(8_000):
+            body = self.random_body(rng)
+            cuts = sorted(rng.randint(0, len(body)) for _ in range(rng.randrange(6)))
+            pieces = [body[a:b] for a, b in zip([0, *cuts], [*cuts, len(body)])]
+            expected = reference(body)
+            if expected is not None:
+                accepted += 1
+                expected = [(headers, bytes(data), parameter(headers, "name"), parameter(headers, "filename"),
+                             headers.get("content-type")) for headers, data in expected]
+            try:
+                found = []
+                async for p in read_parts(TYPE, chunks(*pieces)):
+                    data = await p.read(10_000)
+                    found.append((p.headers, data, p.name, p.filename, p.content_type))
+            except MultipartError:
+                found = None
+            self.assertEqual(found, expected, (body, cuts))
+        self.assertGreater(accepted, 2_000)
+
+
+class Native(unittest.TestCase):
+    """The C layer between Blood and Python."""
+
+    BODY = b"".join(part(f"n{i}", b"x" * i, "f") for i in range(200)) + b"--b--"
+
+    def parse(self, body):
+        async def run():
+            return [(p.name, len(await p.read(len(body)))) async for p in read_parts(TYPE, chunks(body))]
+        return asyncio.run(run())
+
+    def test_nothing_is_left_behind(self):
+        def blocks():
+            for _ in range(20):
+                self.parse(self.BODY)
+                MultipartParser(b"b").write(self.BODY)
+            gc.collect()
+            return sys.getallocatedblocks()
+        blocks()
+        before = blocks()
+        self.assertLess(blocks() - before, 200)  # One forgotten object per part would be 8,000.
+
+    def test_threads_can_parse_large_chunks_at_once(self):
+        # Above 64 KiB, Blood runs without Python's lock.
+        body = part("big", bytes(range(256)) * 8000, "f") + b"--b--"
+        with ThreadPoolExecutor(4) as pool:
+            for found in pool.map(self.parse, [body] * 40):
+                self.assertEqual(found, [("big", 256 * 8000)])
 
 
 if __name__ == "__main__":

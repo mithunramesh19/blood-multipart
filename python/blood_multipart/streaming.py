@@ -2,7 +2,7 @@
 
 import re
 
-from ._native import CLOSE, DATA, HEADER, HEADERS_DONE, NEXT, MultipartError, NativeParser, as_bytes
+from ._native import BEGINS, ENDS, NOT_PLAIN, MultipartError, NativeParser, as_bytes
 
 # ; name="value" or ; name=value, where a quoted value may escape " and \
 _PARAMETER = re.compile(r';\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]*))')
@@ -21,60 +21,80 @@ class Part:
     filename is None for an ordinary form field.
     """
 
-    def __init__(self, headers, events):
-        self.headers = headers
-        disposition = _parameters(headers.get("content-disposition", ""))
-        self.name = disposition.get("name")
-        self.filename = disposition.get("filename")
-        self.content_type = headers.get("content-type")
-        self._events = events
-        self._ended = False
+    def __init__(self, upload, record):
+        # The body bytes that came with the headers. A small file is usually all here.
+        flags, _, self._first, self._lines, self.name, self.filename, self.content_type = record
+        self._upload = upload
+        self._headers = None
+        self._ended = flags & ENDS
+        if flags & NOT_PLAIN:
+            disposition = _parameters(self.headers["content-disposition"])
+            self.name = disposition.get("name")
+            self.filename = disposition.get("filename")
+
+    @property
+    def headers(self):
+        """Every header, with lower-case names. Built when first asked for."""
+        if self._headers is None:
+            self._headers = {}
+            for line in self._lines.split(b"\r\n")[:-1]:
+                name, _, value = line.partition(b":")
+                # As in Starlette, the last of a repeated header wins.
+                self._headers[name.decode("ascii").lower()] = value.lstrip(b" ").decode("utf-8", "replace")
+        return self._headers
 
     def __aiter__(self):
         return self
 
     async def __anext__(self):
-        if not self._ended:
-            kind, value = await anext(self._events)
-            if kind == DATA:
-                return value
-            self._ended = True
+        if chunk := self._first:
+            self._first = b""
+            return chunk
+        upload = self._upload
+        while not self._ended:
+            record = next(upload.records, None) or await upload.more()
+            self._ended = record[0] & ENDS
+            if chunk := record[2]:
+                return chunk
         raise StopAsyncIteration
 
     async def read(self, limit):
         """Return the whole part. Raise MultipartError if it is over limit bytes."""
-        body = bytearray()
+        size, chunks = 0, []
         async for chunk in self:
-            body += chunk
-            if len(body) > limit:
+            size += len(chunk)
+            if size > limit:
                 raise MultipartError(f"Part {self.name!r} is larger than {limit} bytes")
-        return bytes(body)
+            chunks.append(chunk)
+        return b"".join(chunks)
 
 
-async def _events(parser, chunks):
-    """Reduce the parser's events to headers, data and the end of each part."""
-    headers, found = {}, []
+class _Upload:
+    """The parser's pieces, reading another chunk only when they run out."""
 
-    def handle(kind, data, start, end, colon, value):
-        nonlocal headers
-        if kind == DATA:
-            found.append((DATA, data[start:end]))
-        elif kind == HEADER:
-            name = data[start:colon].decode("ascii").lower()
-            # As in Starlette, the last of a repeated header wins.
-            headers[name] = data[value:end - 2].decode("utf-8", "replace")
-        elif kind == HEADERS_DONE:
-            found.append((HEADERS_DONE, headers))
-            headers = {}
-        elif kind in (NEXT, CLOSE):
-            found.append((CLOSE, None))
+    def __init__(self, parser, chunks):
+        self._parser = parser
+        self._chunks = aiter(chunks)
+        self._failed = False
+        self.records = iter(())
 
-    async for chunk in chunks:
-        parser.feed(as_bytes(chunk), handle)
-        for event in found:
-            yield event
-        found.clear()
-    parser.finish()
+    async def more(self):
+        """Return the next piece, or None at the end of a complete upload."""
+        if self._failed:
+            # The application caught an earlier error and carried on.
+            raise MultipartError("The upload was not read to its end")
+        self._failed = True
+        parser = self._parser
+        while not parser.unread:
+            try:
+                chunk = await anext(self._chunks)
+            except StopAsyncIteration:
+                parser.finish()
+                return None
+            parser.add(as_bytes(chunk))
+        self.records = iter(parser.pieces())
+        self._failed = False
+        return next(self.records)
 
 
 async def read_parts(content_type, chunks, *, max_header_count=8, max_header_size=4224):
@@ -93,16 +113,15 @@ async def read_parts(content_type, chunks, *, max_header_count=8, max_header_siz
     if not content_type.lower().startswith("multipart/") or not boundary:
         raise MultipartError("Expected a multipart Content-Type with a boundary")
     parser = NativeParser(boundary, max_header_count, max_header_size)
-    events = _events(parser, chunks)
     try:
-        async for kind, value in events:
-            if kind == HEADERS_DONE:
-                part = Part(value, events)
+        upload = _Upload(parser, chunks)
+        while record := next(upload.records, None) or await upload.more():
+            if record[0] & BEGINS:
+                part = Part(upload, record)
+                record = None  # It holds the part's first bytes, which the part lets go of.
                 yield part
+                part._first = b""
                 async for _ in part:
                     pass
-        if not parser.closed:
-            raise MultipartError("The upload was not read to its end")
     finally:
-        await events.aclose()
         parser.close()

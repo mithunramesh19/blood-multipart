@@ -111,8 +111,8 @@ class SameAsPython(unittest.TestCase):
 
 class Lifetime(unittest.TestCase):
     def closed(self, parser):
-        # Blood refuses a second release, so 0 means the first one happened.
-        return _native._lib.mp_close(parser._parser._id) == 0
+        # Blood refuses a second release, so False means the first one happened.
+        return not _native._blood.close(parser._parser._id)
 
     def test_a_cut_off_upload_raises(self):
         parser = MultipartParser(b"b")
@@ -133,7 +133,7 @@ class Lifetime(unittest.TestCase):
 
     def test_many_events_take_few_calls_into_blood(self):
         body = b"--b\r\nX: y\r\n\r\n1\r\n" * 100 + b"--b--"
-        with patch.object(_native._lib, "mp_batch", wraps=_native._lib.mp_batch) as calls:
+        with patch.object(_native._blood, "events", wraps=_native._blood.events) as calls:
             self.assertTrue(trace(MultipartParser, b"b", [body])[0])
         self.assertLess(calls.call_count, 20)
 
@@ -163,7 +163,7 @@ class Lifetime(unittest.TestCase):
         handle = dropped._parser._id
         del dropped
         gc.collect()
-        self.assertEqual(_native._lib.mp_close(handle), 0)
+        self.assertFalse(_native._blood.close(handle))
 
     def test_accepts_bytes_like_chunks_only(self):
         for kind in (bytes, bytearray, memoryview):

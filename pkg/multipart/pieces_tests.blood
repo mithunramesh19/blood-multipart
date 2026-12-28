@@ -1,0 +1,132 @@
+namespace multipart
+
+/// Write what next_piece reports as text: ( opens a part, then its names, then its body, ).
+priv fn outline(input: [u8], size: u64, limits: Limits) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(64)
+    let .Some(parser) = Parser.new("edge", limits) else { return out }
+    let buf = std.bytes.Bytes.with_capacity(64)
+    let pos: u64 = 0
+    while pos < input.len {
+        let end = if pos + size < input.len { pos + size } else { input.len }
+        buf.push_bytes(input[pos..end])
+        pos = end
+        let at: u64 = 0
+        while at < buf.len() {
+            let piece = parser.next_piece(buf, at)
+            if piece.progress is .Invalid(_) {
+                out.push_byte('!')
+                return out
+            }
+            if piece.head is .Some(head) {
+                out.push_byte('(')
+                out.push_bytes(buf.view_range(head.lines.start, head.lines.end))
+                if head.plain { out.push_byte('+') }
+                label(mut out, buf, 'n', head.name)
+                label(mut out, buf, 'f', head.filename)
+                label(mut out, buf, 't', head.content_type)
+                out.push_byte('|')
+            }
+            out.push_bytes(buf.view_range(piece.body.start, piece.body.end))
+            if piece.ends { out.push_byte(')') }
+            at = piece.end
+            if piece.progress is .More { break }
+        }
+        buf.consume(at)
+    }
+    if parser.finished() { out.push_byte('.') }
+    out
+}
+
+priv fn label(mut out: std.bytes.Bytes, d: [u8], tag: u8, span: Option<Span>) {
+    if span is .Some(found) {
+        out.push_byte(tag)
+        out.push_byte('=')
+        out.push_bytes(d[found.start..found.end])
+        out.push_byte(',')
+    }
+}
+
+/// Every read size must give the same outline.
+priv fn outlines(input: [u8], expected: [u8]) -> bool {
+    for size in 1u64..=input.len + 1 {
+        if !std.bytes.eq(outline(input, size, Limits {}), expected) { return false }
+    }
+    true
+}
+
+test "a small file is one piece" {
+    let input = "--edge\r\nContent-Disposition: form-data; name=\"a\"; filename=\"b.txt\"\r\nContent-Type: text/plain\r\n\r\nhi\r\n--edge--"
+    let .Some(parser) = Parser.new("edge", Limits {}) else { assert false; return }
+    let piece = parser.next_piece(input, 0)
+    assert piece.head is .Some(_)
+    assert input[piece.body.start..piece.body.end] == "hi"
+    assert piece.ends
+    assert piece.end == input.len
+    assert parser.finished()
+}
+
+test "headers arrive whole at every read size" {
+    assert outlines(
+        "--edge\r\nCONTENT-disposition: form-data; name=\"a\"; filename=\"\"\r\nContent-Type:  x/y\r\n\r\n1\r\n--edge\r\nX: 1\r\n\r\n--edge\r\n\r\n2\r\n--edge--",
+        "(CONTENT-disposition: form-data; name=\"a\"; filename=\"\"\r\nContent-Type:  x/y\r\n+n=a,f=,t=x/y,|1)(X: 1\r\n+|)(+|2).")
+}
+
+test "only the usual spelling of Content-Disposition is read" {
+    for value in ["form-data", "form-data; name=a", "form-data; name=\"a\\\"b\"", "form-data; name=\"a",
+        "form-data; name=\"a\" ", "form-data;name=\"a\"", "form-data; filename=\"f\"; name=\"a\"",
+        "form-data; name=\"a\"; filename=\"f\"; x=1"] {
+        let input = std.bytes.Bytes.with_capacity(128)
+        input.push_str("--edge\r\nContent-Disposition: ")
+        input.push_str(value)
+        input.push_str("\r\n\r\n")
+        let .Some(parser) = Parser.new("edge", Limits {}) else { assert false; return }
+        let .Some(head) = parser.next_piece(input, 0).head else { assert false; return }
+        assert !head.plain
+        assert head.name is .None
+        assert head.filename is .None
+    }
+}
+
+test "the last of a repeated header wins" {
+    assert outlines(
+        "--edge\r\nContent-Disposition: odd\r\nContent-Disposition: form-data; name=\"b\"\r\nContent-Type: 1\r\nContent-Type: 2\r\n\r\n\r\n--edge--",
+        "(Content-Disposition: odd\r\nContent-Disposition: form-data; name=\"b\"\r\nContent-Type: 1\r\nContent-Type: 2\r\n+n=b,t=2,|).")
+}
+
+test "reading headers again does not count them twice" {
+    let input = "--edge\r\nA:\r\nB:\r\n\r\nx\r\n--edge--"
+    for size in 1u64..=input.len {
+        assert std.bytes.eq(outline(input, size, Limits { max_headers: 2 }), "(A:\r\nB:\r\n+|x).")
+        assert std.bytes.eq(outline(input, size, Limits { max_headers: 1 }), "!")
+    }
+}
+
+test "a line break held back for a boundary is let go once it cannot be one" {
+    let .Some(parser) = Parser.new("edge", Limits {}) else { assert false; return }
+    let input = "--edge\r\n\r\nline\r\nnext\r\n--ed"
+    let piece = parser.next_piece(input, 0)
+    assert input[piece.body.start..piece.body.end] == "line\r\nnext"
+    assert piece.progress is .More
+    assert input[piece.end..] == "\r\n--ed"
+}
+
+test "random uploads give the same pieces however they are split" (seed: u64, mut t: std.Tape) {
+    let pool: [view str; 14] = [
+        "\r\n--edge\r\n", "\r\n--edge--", "\r\n--edge", "--edge", "\r\n\r\n", "\r\n", "\r", "-", " ",
+        "A: b\r\n", "x", "Content-Type: t\r\n", "Content-Disposition: form-data; name=\"n\"\r\n", "\"",
+    ]
+    let input = std.bytes.Bytes.with_capacity(128)
+    if t.bool() { input.push_str("--edge\r\n") }
+    for _ in 0..t.pick(12) { input.push_str(pool[t.pick(14)]) }
+    let whole = outline(input, input.len() + 1, Limits {})
+    let refused = whole.len() > 0 && whole.view_of()[whole.len() - 1] == '!'
+    for size in 1u64..=input.len() {
+        let seen = outline(input, size, Limits {})
+        // How much arrives before a refusal depends on the split. That it is refused does not.
+        if refused {
+            assert seen.view_of()[seen.len() - 1] == '!'
+        } else {
+            assert std.bytes.eq(seen, whole)
+        }
+    }
+}
