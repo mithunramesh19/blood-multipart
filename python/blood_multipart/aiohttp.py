@@ -5,11 +5,13 @@ One line covers every handler that calls request.multipart() or request.post():
     app = web.Application(middlewares=[blood_uploads])
 
 A handler can also call `await multipart(request)` itself. Both give aiohttp's own
-kinds of reader, so the code that reads the parts stays as it is.
+kinds of reader, so the code that reads the parts stays as it is. Parts that are
+themselves multipart, or have more than 16 headers, are refused.
 """
 
 import re
 import sys
+from asyncio import CancelledError
 from functools import partial
 from inspect import isawaitable
 
@@ -130,9 +132,14 @@ class BloodPart(BodyPartReader):
     async def read(self, *, decode=False):
         """Return the whole part. Raise if it is over the application's client_max_size."""
         data = bytearray()
-        while chunk := await self.read_chunk(sys.maxsize):
-            data += chunk
-            self._too_large(len(data))
+        try:
+            while chunk := await self.read_chunk(sys.maxsize):
+                data += chunk
+                self._too_large(len(data))
+        except CancelledError:
+            # The bytes so far are lost, so the rest must not pass for the whole part.
+            self._upload.give_up()
+            raise
         if decode and data:
             data = self.decode(data)
             # A coroutine in aiohttp 3.13, a plain method before and after.
@@ -155,6 +162,25 @@ class BloodPart(BodyPartReader):
             await self._more()
 
 
+class _Chunks:
+    """The body as the socket delivered it. iter_any() would join the chunks, which copies.
+
+    Not a generator: a timeout while waiting would end one, and the upload with it.
+    """
+
+    def __init__(self, content):
+        self._content = content
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        chunk, more = await self._content.readchunk()
+        if not chunk and not more:
+            raise StopAsyncIteration
+        return chunk
+
+
 class BloodReader(MultipartReader):
     """The parts of one multipart/form-data upload, in order."""
 
@@ -164,8 +190,7 @@ class BloodReader(MultipartReader):
             raise ValueError("Expected multipart/form-data")
         self._limit = client_max_size
         parser = NativeParser(self._boundary[2:], _MAX_HEADERS, max_field_size)
-        # As the socket delivered them: iter_any() would join them, which copies.
-        self._upload = _Upload(parser, (chunk async for chunk, _ in content.iter_chunks()))
+        self._upload = _Upload(parser, _Chunks(content))
 
     def _too_large(self, size):
         if 0 < self._limit < size:
@@ -191,10 +216,14 @@ class BloodReader(MultipartReader):
                 return part
             # RFC 7578 section 4.6: this field names the encoding of the others.
             charset = b""
-            while chunk := await part.read_chunk(32):
-                charset += chunk
-                if len(charset) > 31:
-                    raise MultipartError("Invalid default charset")
+            try:
+                while chunk := await part.read_chunk(32):
+                    charset += chunk
+                    if len(charset) > 31:
+                        raise MultipartError("Invalid default charset")
+            except CancelledError:
+                self._upload.give_up()
+                raise
             self._default_charset = charset.strip().decode("ascii", "replace")
             self._last_part = part
         return None

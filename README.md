@@ -67,7 +67,7 @@ FastAPI forms and Gradio uploads through it.
 Both raise `MultipartError` for a malformed or cut-off upload, and both take
 `max_header_count` (8) and `max_header_size` (4,224 bytes).
 
-**In an aiohttp app**, such as ComfyUI, one line switches every form upload over. Handlers keep calling
+**In an aiohttp app**, such as ComfyUI, one line switches form uploads over. Handlers keep calling
 `request.multipart()` or `request.post()` as before:
 
 ```python
@@ -77,8 +77,8 @@ app = web.Application(middlewares=[blood_uploads])
 ```
 
 It returns aiohttp's own kinds of reader, works with aiohttp 3.11 to 3.14, and decodes base64
-parts. It refuses parts that are themselves multipart, parts with more than 16 headers, and lines ending in
-a bare line feed.
+parts. **It refuses some uploads that aiohttp reads:** parts that are themselves multipart, parts with more than
+16 headers, and header lines ending in a bare line feed. If your clients send those, keep aiohttp's reader.
 
 You can also [use the parser directly from Blood](docs/blood-api.md).
 

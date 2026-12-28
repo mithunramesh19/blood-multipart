@@ -1,6 +1,7 @@
 """Hand an application each part of an upload while the rest is still arriving."""
 
 import re
+from asyncio import CancelledError
 
 from ._native import BEGINS, ENDS, NOT_PLAIN, MultipartError, NativeParser, as_bytes
 
@@ -72,10 +73,14 @@ class Part:
             if self._ended:
                 # A small file is one chunk, which join returns without a copy.
                 return b"".join(chunks)
-            async for chunk in self:
-                size += len(chunk)
-                chunks.append(chunk)
-                break
+            try:
+                async for chunk in self:
+                    size += len(chunk)
+                    chunks.append(chunk)
+                    break
+            except CancelledError:
+                self._upload.give_up()
+                raise
         raise MultipartError(f"Part {self.name!r} is larger than {limit} bytes")
 
 
@@ -92,6 +97,10 @@ class _Upload:
         if self._parser.closed:
             raise MultipartError("Read each part inside the read_parts loop")
 
+    def give_up(self):
+        """Refuse to go on, because bytes the application waited for were dropped."""
+        self._failed = True
+
     async def more(self):
         """Return the next piece, or None at the end of a complete upload."""
         if self._failed:
@@ -106,6 +115,10 @@ class _Upload:
             except StopAsyncIteration:
                 parser.finish()
                 return None
+            except CancelledError:
+                # A timeout, say. Nothing was read, so the application may try again.
+                self._failed = False
+                raise
             # The application may have left the loop during that wait.
             self._require_open()
             parser.add(as_bytes(chunk))
@@ -125,6 +138,12 @@ async def read_parts(content_type, chunks, *, max_header_count=8, max_header_siz
     Raises MultipartError if the upload is malformed or cut short. A cut-off upload
     can only be noticed at its end, so keep results provisional until the loop
     finishes, and discard them if it raises.
+
+    If a timeout cancels a wait for a part's next chunk, you can ask for it again, as long
+    as the source of chunks allows that. An async generator, such as Starlette's
+    request.stream(), ends when a wait for it is cancelled, which counts as a cut-off
+    upload. So does cancelling part.read(). Cancelling the wait for the next part ends
+    the loop for good.
     """
     boundary = _parameters(content_type).get("boundary")
     if not content_type.lower().startswith("multipart/") or not boundary:

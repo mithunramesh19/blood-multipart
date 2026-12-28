@@ -211,6 +211,57 @@ def parameter(headers, name):
     return found
 
 
+class Timeouts(unittest.IsolatedAsyncioTestCase):
+    class Slow:
+        """A source that can be asked again after a cancelled wait."""
+
+        def __init__(self, *items):
+            self.queue = asyncio.Queue()
+            self.send(*items)
+
+        def send(self, *items):
+            for item in items:
+                self.queue.put_nowait(item)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if (item := await self.queue.get()) is None:
+                raise StopAsyncIteration
+            return item
+
+    async def test_asking_again_for_a_chunk(self):
+        source = self.Slow(part("f", b"one")[:-2])
+        async for p in read_parts(TYPE, source):
+            self.assertEqual(await anext(p), b"one")
+            for _ in range(2):
+                with self.assertRaises(TimeoutError):
+                    await asyncio.wait_for(anext(p), 0.01)
+            source.send(b"two\r\n--b--", None)
+            self.assertEqual([c async for c in p], [b"two"])
+
+    async def test_a_generator_that_was_cancelled_is_a_cut_off_upload(self):
+        async def stalls():
+            yield part("f", b"one")[:-2]
+            await asyncio.sleep(60)
+
+        with self.assertRaisesRegex(MultipartError, "before its closing boundary"):
+            async for p in read_parts(TYPE, stalls()):
+                await anext(p)
+                with self.assertRaises(TimeoutError):
+                    await asyncio.wait_for(anext(p), 0.01)
+
+    async def test_a_cancelled_read_cannot_return_half_a_part(self):
+        source = self.Slow(part("f", b"one")[:-2])
+        with self.assertRaisesRegex(MultipartError, "not read to its end"):
+            async for p in read_parts(TYPE, source):
+                with self.assertRaises(TimeoutError):
+                    await asyncio.wait_for(p.read(100), 0.01)
+                source.send(b"two\r\n--b--", None)
+                await p.read(100)
+
+
 class SameAsPython(unittest.IsolatedAsyncioTestCase):
     """read_parts takes a different way through the parser than the callbacks, so compare it too."""
 

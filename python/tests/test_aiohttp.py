@@ -161,6 +161,63 @@ class Reading(unittest.IsolatedAsyncioTestCase):
         for step in (1, 100, None):
             self.assertEqual(await read_with(second, body, step), (b"", "text", None))
 
+    async def test_a_timeout_loses_nothing(self):
+        """Every wait is cancelled once, at every place the body can stall."""
+        body = upload((named(b'name="f"; filename="f"'), b"\r\n--one\ntwo"), (named(b'name="t"'), b"text"))
+
+        async def patiently(content, wait):
+            while True:
+                task = asyncio.create_task(wait())
+                await asyncio.sleep(0)
+                if task.done():
+                    return task.result()
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                if left:
+                    content.feed_data(left.pop(0))
+                else:
+                    content.feed_eof()
+
+        async def read(request):
+            reader, out = await request.multipart(), []
+            while part := await patiently(request.content, reader.next):
+                data = b""
+                while chunk := await patiently(request.content, part.read_chunk if method == "chunk" else part.readline):
+                    data += chunk
+                out.append((part.name, data))
+            return out
+
+        for method in ("chunk", "line"):
+            for step in (1, 3, 50):
+                left = [body[i:i + step] for i in range(0, len(body), step)]
+                content = StreamReader(mock.Mock(_reading_paused=False), 2**16, loop=asyncio.get_running_loop())
+                request = make_mocked_request("POST", "/", headers=FORM, payload=content)
+                request.protocol.max_field_size = 8190
+                self.assertEqual(await blood_uploads(request, read), [("f", b"\r\n--one\ntwo"), ("t", b"text")])
+
+    async def test_a_cancelled_read_cannot_return_half_a_part(self):
+        async def read(request):
+            part = await (await request.multipart()).next()
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(part.read(), 0.01)
+            request.content.feed_data(body[-30:])
+            request.content.feed_eof()
+            await part.read()
+
+        body = upload((named(b'name="f"; filename="f"'), PNG))
+        content = StreamReader(mock.Mock(_reading_paused=False), 2**16, loop=asyncio.get_running_loop())
+        content.feed_data(body[:-30])
+        request = make_mocked_request("POST", "/", headers=FORM, payload=content)
+        request.protocol.max_field_size = 8190
+        with self.assertRaisesRegex(MultipartError, "not read to its end"):
+            await blood_uploads(request, read)
+
+    async def test_text_that_hides_every_part_is_refused(self):
+        body = b"x" + upload((named(b'name="f"; filename="f"'), b"lost"))
+        for handler in (all_parts, posted):
+            with self.assertRaises(MultipartError):
+                await read_with(handler, body, 7)
+
     async def test_lines(self):
         async def lines(request):
             part = await (await request.multipart()).next()
