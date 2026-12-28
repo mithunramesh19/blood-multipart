@@ -1,0 +1,46 @@
+{
+  "parser": "python",
+  "routes": {
+    "request.form()": {
+      "cuts": 1113,
+      "outcomes": {
+        "200 complete": 3,
+        "200 with 1 of 3 files missing": 356,
+        "200 with 2 of 3 files missing": 356,
+        "200 with 3 of 3 files missing": 398
+      },
+      "first_cut_at": {
+        "200 with 3 of 3 files missing": 0,
+        "200 with 2 of 3 files missing": 398,
+        "200 with 1 of 3 files missing": 754,
+        "200 complete": 1110
+      }
+    },
+    "files: list[UploadFile]": {
+      "cuts": 1113,
+      "outcomes": {
+        "200 complete": 3,
+        "200 with 1 of 3 files missing": 356,
+        "200 with 2 of 3 files missing": 356,
+        "422 rejected": 398
+      },
+      "first_cut_at": {
+        "422 rejected": 0,
+        "200 with 2 of 3 files missing": 398,
+        "200 with 1 of 3 files missing": 754,
+        "200 complete": 1110
+      }
+    },
+    "three required files": {
+      "cuts": 1116,
+      "outcomes": {
+        "200 complete": 3,
+        "422 rejected": 1113
+      },
+      "first_cut_at": {
+        "422 rejected": 0,
+        "200 complete": 1113
+      }
+    }
+  }
+}

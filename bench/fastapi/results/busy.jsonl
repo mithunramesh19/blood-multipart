@@ -1,0 +1,25 @@
+{"suite": "busy", "route": "/stream/hash", "http": "httptools", "storage": null, "clients": 32, "python": "3.12.3", "kernel": "6.18.44-fc-v5796"}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 0, "arm": "python#0", "median_ms": 101.59955400013132, "batch_s": 0.6822963059998983, "cpu_ms": 3.410363555, "peak_mib": 68.578125}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 0, "arm": "blood#1", "median_ms": 98.97358700004588, "batch_s": 0.6516231389998666, "cpu_ms": 3.2543499149999997, "peak_mib": 71.38671875}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 1, "arm": "blood#1", "median_ms": 97.0852120001382, "batch_s": 0.6507420650000313, "cpu_ms": 3.251475659999999, "peak_mib": 71.51953125}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 1, "arm": "python#0", "median_ms": 103.71781699996063, "batch_s": 0.6930699259999074, "cpu_ms": 3.4576756299999998, "peak_mib": 68.22265625}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 2, "arm": "python#0", "median_ms": 100.49998699992102, "batch_s": 0.6712830890000987, "cpu_ms": 3.35514256, "peak_mib": 68.359375}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 2, "arm": "blood#1", "median_ms": 93.25965600010022, "batch_s": 0.644779766000056, "cpu_ms": 3.2229752250000003, "peak_mib": 71.51953125}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 3, "arm": "blood#1", "median_ms": 93.95074400003978, "batch_s": 0.6434318480000911, "cpu_ms": 3.2175747750000006, "peak_mib": 71.61328125}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 3, "arm": "python#0", "median_ms": 102.88680400003614, "batch_s": 0.6824574909999228, "cpu_ms": 3.4109739299999995, "peak_mib": 68.9296875}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 4, "arm": "python#0", "median_ms": 99.72914100012531, "batch_s": 0.6847155580001072, "cpu_ms": 3.4216602099999993, "peak_mib": 68.44921875}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 4, "arm": "blood#1", "median_ms": 96.42088200007493, "batch_s": 0.6527713099999346, "cpu_ms": 3.2614176949999996, "peak_mib": 71.6328125}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 5, "arm": "blood#1", "median_ms": 94.87267800000154, "batch_s": 0.6476585909999812, "cpu_ms": 3.237403655, "peak_mib": 71.01953125}
+{"suite": "busy", "body": "one 2 MiB", "bytes": 2097350, "round": 5, "arm": "python#0", "median_ms": 101.76589599996078, "batch_s": 0.6894789909999872, "cpu_ms": 3.445019985, "peak_mib": 68.4375}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 0, "arm": "python#0", "median_ms": 87.4284550000084, "batch_s": 0.6590109040000698, "cpu_ms": 3.295031605, "peak_mib": 68.2578125}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 0, "arm": "blood#1", "median_ms": 70.10291300002791, "batch_s": 0.5311829529998704, "cpu_ms": 2.6543187649999997, "peak_mib": 68.86328125}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 1, "arm": "blood#1", "median_ms": 70.38620200000878, "batch_s": 0.5146348089999719, "cpu_ms": 2.5736672849999995, "peak_mib": 68.55078125}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 1, "arm": "python#0", "median_ms": 89.89969599997494, "batch_s": 0.6726171220000197, "cpu_ms": 3.361418995, "peak_mib": 67.6796875}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 2, "arm": "python#0", "median_ms": 87.64019700015524, "batch_s": 0.6509715579998101, "cpu_ms": 3.25483977, "peak_mib": 67.84375}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 2, "arm": "blood#1", "median_ms": 69.74397999988469, "batch_s": 0.5189214909999009, "cpu_ms": 2.5949382249999995, "peak_mib": 68.97265625}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 3, "arm": "blood#1", "median_ms": 67.69582699985222, "batch_s": 0.5084908819999328, "cpu_ms": 2.5434094149999997, "peak_mib": 68.56640625}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 3, "arm": "python#0", "median_ms": 91.42002900011903, "batch_s": 0.6681644809998488, "cpu_ms": 3.3407082800000008, "peak_mib": 68.1953125}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 4, "arm": "python#0", "median_ms": 90.03129799998533, "batch_s": 0.680230439999832, "cpu_ms": 3.39990286, "peak_mib": 67.78515625}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 4, "arm": "blood#1", "median_ms": 69.32846900008371, "batch_s": 0.51697690900005, "cpu_ms": 2.5860492950000005, "peak_mib": 68.6875}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 5, "arm": "blood#1", "median_ms": 69.61885300006543, "batch_s": 0.5188116450001417, "cpu_ms": 2.5952961549999998, "peak_mib": 68.703125}
+{"suite": "busy", "body": "100 small files", "bytes": 1007545, "round": 5, "arm": "python#0", "median_ms": 89.42364400013503, "batch_s": 0.6678209789999983, "cpu_ms": 3.340727925, "peak_mib": 68.83203125}
