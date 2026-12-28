@@ -13,7 +13,6 @@ in aiohttp.
 """
 
 import re
-import sys
 from asyncio import CancelledError
 from functools import partial
 from inspect import isawaitable
@@ -30,6 +29,8 @@ _ONCE = {"content-disposition", "content-type", "content-transfer-encoding", "co
 # Headers cut in half are read again when the rest arrives, so aiohttp's limit of 128
 # would let a slow client cost several times the CPU time. Browsers send two or three.
 _MAX_HEADERS = 16
+# How far one group of four base64 characters may be spread out by other characters.
+_MAX_GROUP = 1024
 _NOT_BASE64 = re.compile(rb"[^A-Za-z0-9+/=]")
 
 
@@ -71,6 +72,8 @@ class BloodPart(BodyPartReader):
                          subtype="form-data", default_charset=reader._default_charset)
         self._upload = reader._upload
         self._too_large = reader._too_large
+        # aiohttp's own limit: 128 KiB in 3.11, and 512 KiB in a 3.14 server.
+        self._max_line = getattr(reader._content, "_high_water", 2**17)
         self._taken = 0
         self._ended = flags & ENDS
         self._failed = self._skipping = False
@@ -108,7 +111,7 @@ class BloodPart(BodyPartReader):
 
     def _check_whole(self):
         if self._failed:
-            raise MultipartError("An earlier read() of this part failed")
+            raise MultipartError("An earlier read of this part failed")
         if self._skipping:
             raise MultipartError("Part of this field or file was already skipped")
 
@@ -130,7 +133,7 @@ class BloodPart(BodyPartReader):
     async def read_chunk(self, size=8192):
         """Return up to size bytes as soon as there are any, and b"" at the end.
 
-        aiohttp's own reader waits until it has size bytes. So read until b"", and do not
+        aiohttp's own reader cuts the part up differently. So read until b"", and do not
         count on a fixed number of chunks.
         """
         if size < 1:
@@ -154,6 +157,9 @@ class BloodPart(BodyPartReader):
             if count:
                 self._taken += count
                 return chunk[:count]
+            if len(chunk) > _MAX_GROUP:
+                self._failed = True
+                raise MultipartError("Too many other characters inside a group of base64")
             if len(chunk) == size:
                 size *= 2  # Nothing but line breaks around one group.
             else:
@@ -164,8 +170,9 @@ class BloodPart(BodyPartReader):
         self._check_whole()
         data = bytearray()
         try:
-            while chunk := await self.read_chunk(sys.maxsize):
-                data += chunk
+            while not self._at_eof and await self._fill():
+                data += self._body[self._taken:] if self._taken else self._body
+                self._taken = len(self._body)
                 self._too_large(len(data))
             if decode and data:
                 data = self.decode(data)
@@ -181,23 +188,35 @@ class BloodPart(BodyPartReader):
         return data
 
     async def readline(self):
-        """Return the next line with its line break, and b"" at the end."""
+        """Return the next line with its line break, and b"" at the end.
+
+        As in aiohttp, a line over twice the stream's buffer limit is an error.
+        """
         self._check_whole()
         if self._at_eof or not await self._fill():
             return b""
-        searched = 0
+        pieces, size = [], 0
         while True:
-            end = self._body.find(b"\n", self._taken + searched) + 1
+            end = self._body.find(b"\n", self._taken) + 1
+            pieces.append(self._body[self._taken:end or None])
+            size += len(pieces[-1])
+            if size > self._max_line:
+                self._failed = True
+                raise MultipartError(f"A line is longer than {self._max_line} bytes")
+            self._taken += len(pieces[-1])
             if end or self._ended:
-                line = self._body[self._taken:end or None]
-                self._taken += len(line)
-                return line
-            searched = len(self._body) - self._taken
-            await self._more()
+                return b"".join(pieces)
+            self._body, self._taken = b"", 0
+            try:
+                await self._more()
+            except BaseException:
+                # After a timeout the line can be asked for again, so put its start back.
+                self._body = b"".join(pieces)
+                raise
 
 
 class _Chunks:
-    """The body as the socket delivered it. iter_any() would join the chunks, which copies.
+    """The body as the socket delivered it. iter_any() would join large chunks, which copies.
 
     Not a generator: a timeout while waiting would end one, and the upload with it.
     """
@@ -209,12 +228,17 @@ class _Chunks:
         return self
 
     async def __anext__(self):
-        chunk, more = await self._content.readchunk()
-        # An empty body is one object that all requests share. From the second request on
-        # it says that more is coming, forever.
-        if not chunk and (not more or self._content.at_eof()):
-            raise StopAsyncIteration
-        return chunk
+        while True:
+            chunk, more = await self._content.readchunk()
+            if len(chunk) < 1024:
+                # A client can send the body a few bytes at a time. Take what else is here.
+                chunk += self._content.read_nowait()
+            if chunk:
+                return chunk
+            # An empty body is one object that all requests share. From the second request on
+            # it says that more is coming, forever.
+            if not more or self._content.at_eof():
+                raise StopAsyncIteration
 
 
 class BloodReader(MultipartReader):

@@ -310,6 +310,38 @@ class Reading(unittest.IsolatedAsyncioTestCase):
         for step in (1, 5, None):
             self.assertEqual(await read_with(lines, body, step), [b"one\r\n", b"\r\n", b"two\n", b"last"])
 
+    async def test_endless_lines_and_base64_groups_are_refused(self):
+        async def read(request):
+            part = await (await request.multipart()).next()
+            total = 0
+            while chunk := await getattr(part, method)():
+                total += len(chunk)
+            return total
+
+        async def refused(request):
+            part = await (await request.multipart()).next()
+            with self.assertRaises(MultipartError):
+                await getattr(part, method)()
+            for again in (part.read, part.read_chunk, part.readline):
+                with self.assertRaisesRegex(MultipartError, "earlier read"):
+                    await again()
+
+        method = "readline"
+        longest = b"x" * (2**17 - 1) + b"\n"
+        for step in (None, 1000, 65536):
+            body = upload((named(b'name="f"'), longest * 2))
+            self.assertEqual(await read_with(read, body, step), 2**18)
+            await read_with(refused, upload((named(b'name="f"'), b"x" + longest)), step)
+
+        method = "read_chunk"
+        head = named(b'name="f"', b"Content-Transfer-Encoding: base64")
+        self.assertEqual(await read_with(read, upload((head, b"Y" + b"\n" * 1000 + b"WJj")), 100), 1004)
+        gap = upload((head, b"Y" + b"\n" * 100_000 + b"WJj"))
+        await read_with(refused, gap, 1000)
+        # Read whole, it needs no cutting.
+        ((_, _, _, data),) = await read_with(all_parts, gap, 1000)
+        self.assertEqual(data, b"abc")
+
     async def test_charset_field(self):
         body = upload((named(b'name="_charset_"'), b"latin-1"), (named(b'name="t"'), b"\xe9t\xe9"))
         self.assertEqual(await read_with(posted, body, 3), [("t", "été")])
