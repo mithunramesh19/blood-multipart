@@ -203,7 +203,7 @@ def parameter(headers, name):
     found = None
     value = headers.get("content-disposition", "")
     # An unescaped backslash before a closing quote, written the escaped way.
-    value = re.sub(r'(?<!\\)((?:\\\\)*)\\"(?=\s*(?:$|;\s*[^\s=;"]+\s*=\s*"))', r'\1\\\\"', value)
+    value = re.sub(r'(?<!\\)((?:\\\\)*)\\"(?=\s*$)', r'\1\\\\"', value)
     pattern = r';\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]*))'
     for key, quoted, plain in re.findall(pattern, value):
         if key.lower() == name:
@@ -234,8 +234,9 @@ class SameAsPython(unittest.IsolatedAsyncioTestCase):
 
     async def test_backslash_before_the_closing_quote(self):
         for value, names in ((b'name="f"; filename="dir\\"', ("f", "dir\\")),
-                             (b'name="dir\\"; filename="f"', ("dir\\", "f")),
-                             (b'name="a\\"b\\"; filename="C:\\"', ('a"b\\', "C:\\")),
+                             # An escaped quote must not end the file name and start another name.
+                             (b'name="f"; filename="x\\"; name="; a="y"', ("f", 'x"; name=')),
+                             (b'name="f"; filename="a\\"b\\"', ("f", 'a"b\\')),
                              (b'name="a\\\\"; filename="f"', ("a\\", "f")),
                              # What curl sends for the name  a"; filename="b
                              (b'name="a\\"; filename=\\"b"', ('a"; filename="b', None))):
@@ -243,6 +244,17 @@ class SameAsPython(unittest.IsolatedAsyncioTestCase):
             with self.subTest(value):
                 parts = [(p.name, p.filename) async for p in read_parts(TYPE, chunks(body))]
                 self.assertEqual(parts, [names])
+
+    async def test_escaped_names_come_back_exactly(self):
+        rng = random.Random(3)
+        for _ in range(3_000):
+            names = tuple("".join(rng.choices(['"', "\\", ";", "; name=", '; a="', "=", "x", " "], k=rng.randrange(7)))
+                          for _ in range(2))
+            name, filename = (n.replace("\\", "\\\\").replace('"', '\\"') for n in names)
+            header = f'Content-Disposition: form-data; name="{name}"; filename="{filename}"' + rng.choice(["", '; a="y"'])
+            body = b"--b\r\n" + header.encode() + b"\r\n\r\nx\r\n--b--"
+            parts = [(p.name, p.filename) async for p in read_parts(TYPE, chunks(body))]
+            self.assertEqual(parts, [names], header)
 
     async def test_parts_after_a_damaged_first_boundary_are_not_lost_silently(self):
         with self.assertRaises(MultipartError):
