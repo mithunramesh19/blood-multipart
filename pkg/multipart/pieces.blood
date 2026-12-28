@@ -1,0 +1,149 @@
+namespace multipart
+
+// Parser.step reports every boundary, header line and run of bytes. An application
+// mostly wants less: which part is this, and which bytes belong to it? next_piece
+// answers that in one go, so a small file costs one answer instead of six.
+
+/// A range of positions in the input.
+@derive(Copy)
+pub struct Span {
+    pub start: u64 = 0
+    pub end: u64 = 0
+}
+
+/// The headers of a part that begins. Every span points into the input.
+pub struct Head {
+    /// The header lines, up to the blank line that ends them.
+    pub lines: Span
+    /// From Content-Disposition. Only filled in when plain is true.
+    pub name: Option<Span> = .None
+    pub filename: Option<Span> = .None
+    pub content_type: Option<Span> = .None
+    /// False when Content-Disposition is not written the way browsers and curl do,
+    /// such as with escaped quotes. Read the names from lines instead.
+    pub plain: bool = true
+}
+
+/// What the parser can say after the last piece.
+@derive(Copy)
+pub enum Progress {
+    /// Call again with the same input, from the piece's end.
+    Ready,
+    /// Everything before the piece's end is used. Keep the rest and add more input.
+    More,
+    /// The input is malformed or over a limit. Discard the whole upload.
+    Invalid(Problem),
+}
+
+/// Consecutive input that concerns at most one part, in this order.
+pub struct Piece {
+    /// Set when a part begins here.
+    pub head: Option<Head> = .None
+    /// Bytes of the part's body.
+    pub body: Span = Span {}
+    /// The part ends after body.
+    pub ends: bool = false
+    pub progress: Progress = .Ready
+    /// Where the next piece starts.
+    pub end: u64
+}
+
+/// Read one piece of d, starting at from. Headers are only reported whole: if d stops
+/// inside them, end goes back to where they start, so keep the bytes from there.
+/// The parser's limits bound how many bytes that is.
+pub fn Parser.next_piece(mut p: Parser, d: [u8], from: u64) -> Piece {
+    let piece = Piece { end: from }
+    let head = Head { lines: Span { start: from } }
+    while piece.end < d.len {
+        let at = piece.end
+        let after_text = p.phase is .Preamble
+        let event = p.step(d[at..])
+        piece.end = at + p.used
+        match event {
+            .Begin => head.lines.start = piece.end,
+            .Header { colon, value_start } => {
+                let value = Span { start: at + value_start, end: piece.end - 2 }
+                note_header(mut head, d, Span { start: at, end: at + colon }, value)
+            },
+            .HeadersDone => {
+                head.lines.end = at
+                piece.head = .Some(head.clone())
+                piece.body = Span { start: piece.end, end: piece.end }
+            },
+            .Data => {
+                // Data events inside one piece always touch, so they join.
+                if piece.body.end != at { piece.body.start = at }
+                piece.body.end = piece.end
+            },
+            .Next | .Close => {
+                piece.ends = true
+                return piece
+            },
+            .More => {
+                piece.progress = .More
+                if p.phase is .Headers {
+                    p.headers = 0
+                    piece.end = head.lines.start
+                }
+                return piece
+            },
+            .Invalid(problem) => {
+                piece.progress = .Invalid(problem)
+                return piece
+            },
+            .Empty => {
+                // Text, then a closing boundary: the first boundary was damaged, and
+                // the parts after it were taken for text. Say so instead of losing them.
+                if after_text {
+                    piece.progress = .Invalid(.Boundary)
+                    return piece
+                }
+            },
+            .Skip => {},
+        }
+    }
+    // The input can also stop exactly between two header lines.
+    if p.phase is .Headers {
+        p.headers = 0
+        piece.progress = .More
+        piece.end = head.lines.start
+    }
+    piece
+}
+
+/// Remember the headers that nearly every application asks for. The last of a
+/// repeated header wins.
+priv fn note_header(mut head: Head, d: [u8], key: Span, value: Span) {
+    if std.bytes.eq_ignore_ascii_case(d, key.start, key.end, "content-type") {
+        head.content_type = .Some(value)
+    } else if std.bytes.eq_ignore_ascii_case(d, key.start, key.end, "content-disposition") {
+        read_disposition(mut head, d, value)
+    }
+}
+
+/// Read exactly form-data; name="..." with an optional ; filename="..." after it.
+/// Anything else is left to the application.
+priv fn read_disposition(mut head: Head, d: [u8], value: Span) {
+    head.name = .None
+    head.filename = .None
+    head.plain = false
+    let .Some(name) = quoted(d, value.start, value.end, "form-data; name=\"") else { return }
+    let at = name.end + 1
+    if at < value.end {
+        let .Some(filename) = quoted(d, at, value.end, "; filename=\"") else { return }
+        if filename.end + 1 != value.end { return }
+        head.filename = .Some(filename)
+    }
+    head.name = .Some(name)
+    head.plain = true
+}
+
+/// The text between prefix, which ends in a quote, and the next quote. None if it
+/// holds a backslash, which could be an escape.
+priv fn quoted(d: [u8], from: u64, to: u64, prefix: [u8]) -> Option<Span> {
+    if !std.bytes.starts_with(d[from..to], prefix) { return .None }
+    let start = from + prefix.len
+    let end = std.bytes.find_byte2(d, start, to, '"', '\\')
+    if end == to || d[end] != '"' { return .None }
+    .Some(Span { start: start, end: end })
+}

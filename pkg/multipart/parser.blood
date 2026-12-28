@@ -151,10 +151,13 @@ priv fn search(mut p: Parser, d: [u8]) -> Event {
     let at = d.find(0, d.len, p.marker)
     if at == 0 { return after_marker(mut p, d, n) }
     if at == d.len {
-        // No whole marker. One cut short by the read can only start at a CR in
-        // the last n - 1 bytes, so hold back from there.
+        // No whole marker. The read may have cut one short, so hold back a tail
+        // that a marker could start with. Text full of line breaks rarely has one.
         let tail = if d.len >= n { d.len - n + 1 } else { 0u64 }
         at = d.find_byte(tail, d.len, '\r')
+        while at < d.len && !std.bytes.starts_with(p.marker, d[at..]) {
+            at = d.find_byte(at + 1, d.len, '\r')
+        }
         if at == 0 { return .More }
     }
     pass(mut p, at)

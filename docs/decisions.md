@@ -71,19 +71,42 @@ HTTP libraries do not send this shape, but another client can.
 
 ### Python calls Blood inside the same process
 
-**Decision.** Blood compiles to a library that Python loads with `ctypes`, which ships with Python.
+**Decision.** Blood compiles into a Python extension module. A small C file,
+[native/python.c](../native/python.c), turns the parser's answers into Python objects.
 
 **Why.** A separate process or service would add another copy and another thing to run.
-`ctypes` needs no C code and works with any Python version.
+The first version used `ctypes`, which needs no C, but each call took about a microsecond. For uploads
+that arrive one network packet at a time, that cost more than the parser saved.
 
-**Cost.** Each call has a fixed price, so many tiny reads gain less than a few large ones.
+**Cost.** About 180 lines of C to maintain. All parsing stays in Blood. The C uses only
+Python's stable interface, so one build works on Python 3.11 and later.
 
-**What would change it.** If real apps mostly see small reads, write a C extension.
+**Without C.** The `ctypes` version is still there and passes the same tests. Set
+`BLOOD_MULTIPART_BRIDGE=ctypes` to use it.
 
-### One call returns up to 32 events
+### Small files take one answer, not six
 
-**Why.** With one call per event, the cost of calling cancelled the speed of the parser. An upload of
-many small files has many events, so that is where this helps most.
+**Decision.** For `read_parts`, Blood reports a whole part at once: its name, filename, type
+and the bytes that have arrived. One call returns up to 32 of these.
+
+**Why.** Reporting the start, each header, the end of the headers, the data and the end separately made
+Python handle six events per file. That took longer than the parsing.
+
+**Cost.** Headers cut in half by a read are read again when the rest arrives. The default header limits
+keep that small. If you raise them a lot, a client that sends large headers in tiny pieces costs more
+CPU time. Blood reads names only in the spelling browsers and curl use, and Python handles
+the rest, such as escaped quotes.
+
+### Nothing is kept while an upload waits
+
+**Decision.** The package drops each chunk as soon as it has been read, except for an undecided tail
+that could still become a boundary.
+
+**Why.** Thousands of slow uploads can be open at once. Keeping the last chunk would cost each of them
+64 KiB or more.
+
+**Limit.** An upload that stalls inside a part's headers keeps those headers, up to about 34 KB
+with the default limits.
 
 ### Python holds a number, not a pointer
 
@@ -101,6 +124,18 @@ upgrade could break that. It would also gain little, because FastAPI saves each 
 your code sees it. The tests still do the swap, to prove the callback class is compatible.
 
 **Cost.** An app has to change its upload function to benefit.
+
+### aiohttp apps switch with one line
+
+**Decision.** For [aiohttp](https://docs.aiohttp.org), the package has a middleware, a function that aiohttp runs
+around every request. It makes `request.multipart()` use Blood for that request only.
+
+**Why.** aiohttp reads uploads with its own Python code, several steps per file, so
+it has more to gain than FastAPI. ComfyUI runs on it. aiohttp's `request.post()` calls `request.multipart()`
+itself, so forms are covered too, and an app's upload code does not change.
+
+**Cost.** The reader extends aiohttp's own classes and relies on some of their internal names. The tests compare
+the two readers on the same uploads, so an aiohttp upgrade that breaks this shows up there.
 
 ### Asking for the next piece is what reads the next piece
 
