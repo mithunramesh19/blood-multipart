@@ -86,13 +86,16 @@ You can also [use the parser directly from Blood](docs/blood-api.md).
 - **It is not a drop-in for FastAPI's `UploadFile`.** FastAPI has no setting for the parser. Use
   `read_parts` with the raw request instead.
 
+Both refuse a header continued on a second line, and an upload whose first byte is a hyphen that
+does not start the boundary.
+
 ## Is it faster?
 
-The parser itself is faster than python-multipart. How much of that a whole request keeps
-is still being measured, because receiving, hashing and storing a file take time too. This
-section will give figures once they repeat, along with the scripts that produce them.
+That is still being measured, and independent tests check the results. This section will give
+figures once they repeat, with the scripts that produce them, including the cases where
+python-multipart wins.
 
-The gain should be largest where parsing is a big share of the work, such as many small files
+Any gain should be largest where parsing is a big share of the work, such as many small files
 or uploads checked as they arrive. For an ordinary upload form, expect little difference
 and use python-multipart.
 
