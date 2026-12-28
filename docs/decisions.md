@@ -77,8 +77,11 @@ HTTP libraries do not send this shape, but another client can.
 The first version used `ctypes`, which needs no C, but each call took about a microsecond. For uploads
 that arrive one network packet at a time, that cost more than the parser saved.
 
-**Cost.** About 170 lines of C to maintain. All parsing stays in Blood. The C uses only
+**Cost.** About 180 lines of C to maintain. All parsing stays in Blood. The C uses only
 Python's stable interface, so one build works on Python 3.11 and later.
+
+**Without C.** The `ctypes` version is still there and passes the same tests. Set
+`BLOOD_MULTIPART_BRIDGE=ctypes` to use it.
 
 ### Small files take one answer, not six
 
@@ -88,8 +91,9 @@ and the bytes that have arrived. One call returns up to 32 of these.
 **Why.** Reporting the start, each header, the end of the headers, the data and the end separately made
 Python handle six events per file. That took longer than the parsing.
 
-**Cost.** Headers cut in half by a read are read again when the rest arrives. The header limits
-bound how much. Blood reads names only in the spelling browsers and curl use, and Python handles
+**Cost.** Headers cut in half by a read are read again when the rest arrives. The default header limits
+keep that small. If you raise them a lot, a client that sends large headers in tiny pieces costs more
+CPU time. Blood reads names only in the spelling browsers and curl use, and Python handles
 the rest, such as escaped quotes.
 
 ### Nothing is kept while an upload waits
@@ -99,6 +103,9 @@ that could still become a boundary.
 
 **Why.** Thousands of slow uploads can be open at once. Keeping the last chunk would cost each of them
 64 KiB or more.
+
+**Limit.** An upload that stalls inside a part's headers keeps those headers, up to about 34 KB
+with the default limits.
 
 ### Python holds a number, not a pointer
 

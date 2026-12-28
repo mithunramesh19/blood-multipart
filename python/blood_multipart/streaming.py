@@ -60,13 +60,17 @@ class Part:
 
     async def read(self, limit):
         """Return the whole part. Raise MultipartError if it is over limit bytes."""
-        size, chunks = 0, []
-        async for chunk in self:
-            size += len(chunk)
-            if size > limit:
-                raise MultipartError(f"Part {self.name!r} is larger than {limit} bytes")
-            chunks.append(chunk)
-        return b"".join(chunks)
+        body, self._first = self._first, b""
+        size, chunks = len(body), [body]
+        while size <= limit:
+            if self._ended:
+                # A small file is one chunk, which join returns without a copy.
+                return b"".join(chunks)
+            async for chunk in self:
+                size += len(chunk)
+                chunks.append(chunk)
+                break
+        raise MultipartError(f"Part {self.name!r} is larger than {limit} bytes")
 
 
 class _Upload:
@@ -83,8 +87,10 @@ class _Upload:
         if self._failed:
             # The application caught an earlier error and carried on.
             raise MultipartError("The upload was not read to its end")
-        self._failed = True
         parser = self._parser
+        if parser.closed:
+            raise MultipartError("Read each part inside the read_parts loop")
+        self._failed = True
         while not parser.unread:
             try:
                 chunk = await anext(self._chunks)
@@ -121,7 +127,8 @@ async def read_parts(content_type, chunks, *, max_header_count=8, max_header_siz
                 record = None  # It holds the part's first bytes, which the part lets go of.
                 yield part
                 part._first = b""
-                async for _ in part:
-                    pass
+                if not part._ended:
+                    async for _ in part:
+                        pass
     finally:
         parser.close()

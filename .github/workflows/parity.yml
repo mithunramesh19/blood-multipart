@@ -55,8 +55,9 @@ jobs:
           sh python/build.sh --wheel
           python -m venv "$RUNNER_TEMP/clean"
           "$RUNNER_TEMP/clean/bin/pip" install "$(ls dist/*.whl)[test]"
-          rm python/blood_multipart/_blood.abi3.so
+          rm python/blood_multipart/*.so
           "$RUNNER_TEMP/clean/bin/python" -m unittest discover -s python/tests
+          BLOOD_MULTIPART_BRIDGE=ctypes "$RUNNER_TEMP/clean/bin/python" -m unittest discover -s python/tests
       - name: Test the package inside Gradio
         run: |
           "$RUNNER_TEMP/clean/bin/pip" install gradio==6.34.0
