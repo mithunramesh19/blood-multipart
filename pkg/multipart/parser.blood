@@ -1,0 +1,246 @@
+namespace multipart
+
+// A multipart body is a list of parts separated by a boundary line:
+//
+//     --edge\r\n                 boundary: a part begins
+//     Name: value\r\n            headers, one per line
+//     \r\n                       blank line: the headers are done
+//     any bytes at all           body
+//     \r\n--edge--               closing boundary
+//
+// The CRLF before a boundary belongs to the boundary, not to the body.
+// Reads can cut the input anywhere, including halfway through a boundary, so
+// every function here either decides something or answers More.
+
+/// What step found at the front of the unread bytes. It covers parser.used bytes.
+@derive(Copy)
+pub enum Event {
+    /// Nothing can be decided yet. Keep every unread byte and add more input.
+    More,
+    /// Bytes that carry no content, such as text around the message.
+    Skip,
+    /// The first part begins.
+    Begin,
+    /// One header line. The name is d[..colon], the value d[value_start..used - 2].
+    Header { colon: u64, value_start: u64 },
+    /// The current part's headers are done. Its body follows.
+    HeadersDone,
+    /// The first used bytes belong to the current part's body.
+    Data,
+    /// The current part ends and another begins.
+    Next,
+    /// The last part ends, and so does the message.
+    Close,
+    /// The message ends without a single part.
+    Empty,
+    /// The input is malformed or over a limit. Discard the whole upload.
+    Invalid(Problem),
+}
+
+@derive(Copy)
+pub enum Problem { Boundary, Header, HeaderTooLong, TooManyHeaders }
+
+/// Per-part limits. The defaults match python-multipart 0.0.37.
+/// max_header_size counts one header line without its CRLF.
+@derive(Copy)
+pub struct Limits {
+    pub max_headers: u64 = 8
+    pub max_header_size: u64 = 4224
+}
+
+@derive(Copy)
+priv enum Phase { Start, Preamble, Headers, BodyStart, Body, Padding, Done }
+
+/// Reads one message. Give step the unread bytes, handle the event, then drop
+/// the first used bytes. Require finished() once the input ends.
+pub struct Parser {
+    /// CRLF, two hyphens and the boundary.
+    priv marker: std.bytes.Bytes
+    priv limits: Limits
+    priv phase: Phase = .Start
+    /// The phase in which the boundary before the current padding was found.
+    priv before_padding: Phase = .Start
+    /// True from the first boundary that opens a part.
+    priv in_part: bool = false
+    /// Header lines seen in the current part.
+    priv headers: u64 = 0
+    /// How many bytes the last event covers.
+    pub used: u64 = 0
+}
+
+/// Take the boundary from the Content-Type header, without leading hyphens.
+/// It must be 1 to 256 bytes long, with no CR or LF.
+pub fn Parser.new(boundary: [u8], limits: Limits) -> Option<Parser> {
+    if boundary.len == 0 || boundary.len > 256 { return .None }
+    for c in boundary {
+        if c == '\r' || c == '\n' { return .None }
+    }
+    let marker = std.bytes.Bytes.with_capacity(boundary.len + 4)
+    marker.push_str("\r\n--")
+    marker.push_bytes(boundary)
+    .Some(Parser { marker: move marker, limits: limits })
+}
+
+/// Identify what the unread bytes d start with.
+pub fn Parser.step(mut p: Parser, d: [u8]) -> Event {
+    p.used = 0
+    if d.len == 0 { return .More }
+    match p.phase {
+        .Start => start(mut p, d),
+        .Headers => header(mut p, d),
+        .BodyStart => body_start(mut p, d),
+        .Preamble | .Body => search(mut p, d),
+        .Padding => padding(mut p, d),
+        .Done => cover(mut p, d.len, .Skip),
+    }
+}
+
+/// True once the closing boundary has been read.
+pub fn Parser.finished(p: Parser) -> bool { p.phase is .Done }
+
+priv fn cover(mut p: Parser, used: u64, event: Event) -> Event {
+    p.used = used
+    event
+}
+
+/// How d begins compared with a boundary that has no CRLF of its own.
+@derive(Copy)
+priv enum Match { No, Partly, Full }
+
+priv fn match_bare_marker(p: Parser, d: [u8]) -> Match {
+    let marker = p.marker.view_range(2, p.marker.len())
+    if std.bytes.starts_with(d, marker) { return .Full }
+    if std.bytes.starts_with(marker, d) { return .Partly }
+    .No
+}
+
+/// Before the first boundary. Blank lines are fine. A body that opens with a
+/// hyphen must open with the boundary. Anything else is a preamble to skip.
+priv fn start(mut p: Parser, d: [u8]) -> Event {
+    // Pass over a whole run at once: an event per byte would let a client keep
+    // a caller busy with nothing but blank lines.
+    let breaks: u64 = 0
+    while breaks < d.len && (d[breaks] == '\r' || d[breaks] == '\n') { breaks += 1 }
+    if breaks > 0 { return cover(mut p, breaks, .Skip) }
+    if d[0] != '-' {
+        p.phase = .Preamble
+        return search(mut p, d)
+    }
+    match match_bare_marker(p, d) {
+        .No => .Invalid(.Boundary),
+        .Partly => .More,
+        .Full => after_marker(mut p, d, p.marker.len() - 2),
+    }
+}
+
+/// A part may have headers and no body. The blank line's CRLF then also opens
+/// the next boundary, so look for one that has no CRLF of its own.
+priv fn body_start(mut p: Parser, d: [u8]) -> Event {
+    match match_bare_marker(p, d) {
+        .Partly => return .More,
+        .Full => return after_marker(mut p, d, p.marker.len() - 2),
+        .No => {},
+    }
+    p.phase = .Body
+    search(mut p, d)
+}
+
+/// Pass over the bytes ahead of the next possible boundary.
+priv fn search(mut p: Parser, d: [u8]) -> Event {
+    let n = p.marker.len()
+    let at = d.find(0, d.len, p.marker)
+    if at == 0 { return after_marker(mut p, d, n) }
+    if at == d.len {
+        // No whole marker. One cut short by the read can only start at a CR in
+        // the last n - 1 bytes, so hold back from there.
+        let tail = if d.len >= n { d.len - n + 1 } else { 0u64 }
+        at = d.find_byte(tail, d.len, '\r')
+        if at == 0 { return .More }
+    }
+    pass(mut p, at)
+}
+
+/// The first n bytes hold no boundary: body inside a part, preamble before one.
+priv fn pass(mut p: Parser, n: u64) -> Event {
+    if p.phase is .BodyStart { p.phase = .Body }
+    cover(mut p, n, if p.in_part { .Data } else { .Skip })
+}
+
+/// d starts with a marker of n bytes. What follows decides whether it is a
+/// boundary or only looks like one.
+priv fn after_marker(mut p: Parser, d: [u8], n: u64) -> Event {
+    if n == d.len { return .More }
+    if blank(d[n]) {
+        // Padding can span many reads, so it is skipped rather than held.
+        p.before_padding = p.phase
+        p.phase = .Padding
+        return cover(mut p, skip_blanks(d, n), .Skip)
+    }
+    if n + 1 == d.len { return .More }
+    if d[n] == '\r' && d[n + 1] == '\n' { return begin_part(mut p, n + 2) }
+    if d[n] == '-' && d[n + 1] == '-' {
+        p.phase = .Done
+        return cover(mut p, n + 2, if p.in_part { .Close } else { .Empty })
+    }
+    if p.phase is .Start { return .Invalid(.Boundary) }
+    pass(mut p, n)
+}
+
+/// Spaces and tabs may sit between a boundary and its CRLF.
+priv fn padding(mut p: Parser, d: [u8]) -> Event {
+    let blanks = skip_blanks(d, 0)
+    if blanks > 0 { return cover(mut p, blanks, .Skip) }
+    if d.len < 2 { return .More }
+    if d[0] == '\r' && d[1] == '\n' { return begin_part(mut p, 2) }
+    if p.before_padding is .Preamble {
+        // Only a lookalike in the preamble. Keep looking.
+        p.phase = .Preamble
+        return search(mut p, d)
+    }
+    .Invalid(.Boundary)
+}
+
+priv fn begin_part(mut p: Parser, used: u64) -> Event {
+    let first = !p.in_part
+    p.in_part = true
+    p.headers = 0
+    p.phase = .Headers
+    cover(mut p, used, if first { .Begin } else { .Next })
+}
+
+/// One header line, or the blank line that ends the headers.
+priv fn header(mut p: Parser, d: [u8]) -> Event {
+    let end = d.find_byte(0, d.len, '\r')
+    if end > p.limits.max_header_size { return .Invalid(.HeaderTooLong) }
+    if end + 1 >= d.len { return .More }
+    if d[end + 1] != '\n' { return .Invalid(.Header) }
+    if end == 0 {
+        p.phase = .BodyStart
+        return cover(mut p, 2, .HeadersDone)
+    }
+    p.headers += 1
+    if p.headers > p.limits.max_headers { return .Invalid(.TooManyHeaders) }
+    let line = d[..end]
+    let colon: u64 = 0
+    while colon < end && name_byte(line[colon]) { colon += 1 }
+    if colon == 0 || colon == end || line[colon] != ':' { return .Invalid(.Header) }
+    if line.find_byte(colon, end, '\n') < end { return .Invalid(.Header) }
+    let value_start = colon + 1
+    while value_start < end && line[value_start] == ' ' { value_start += 1 }
+    cover(mut p, end + 2, .Header { colon: colon, value_start: value_start })
+}
+
+priv fn blank(c: u8) -> bool { c == ' ' || c == '\t' }
+
+priv fn skip_blanks(d: [u8], from: u64) -> u64 {
+    let i = from
+    while i < d.len && blank(d[i]) { i += 1 }
+    i
+}
+
+/// A byte allowed in a header name: an HTTP token character.
+priv fn name_byte(c: u8) -> bool {
+    let symbols: [u8] = "!#$%&'*+-.^_`|~"
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+    (c >= '0' && c <= '9') || symbols.find_byte(0, symbols.len, c) < symbols.len
+}

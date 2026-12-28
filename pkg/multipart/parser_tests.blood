@@ -1,12 +1,9 @@
 namespace multipart
 
-/// Feed input at most size bytes at a time, as the CLI does. Record one letter
+/// Feed input at most size bytes at a time, as a server would. Record one letter
 /// per event, joining adjacent data, and append the payload to out.
 priv fn trace(input: [u8], size: u64, mut out: std.bytes.Bytes) -> std.bytes.Bytes {
-    let parser = match Parser.new("edge") {
-        .Some(p) => p,
-        .None => return std.bytes.Bytes.with_capacity(0),
-    }
+    let .Some(parser) = Parser.new("edge", Limits {}) else { return std.bytes.Bytes.with_capacity(0) }
     let events = std.bytes.Bytes.with_capacity(64)
     let buf = std.bytes.Bytes.with_capacity(64)
     let pos: u64 = 0
@@ -18,7 +15,7 @@ priv fn trace(input: [u8], size: u64, mut out: std.bytes.Bytes) -> std.bytes.Byt
         while buf.len() > 0 {
             let event = parser.step(buf)
             if event is .More { break }
-            if event is .Invalid {
+            if event is .Invalid(_) {
                 events.push_byte('!')
                 return events
             }
@@ -29,7 +26,7 @@ priv fn trace(input: [u8], size: u64, mut out: std.bytes.Bytes) -> std.bytes.Byt
             in_data = event is .Data
             match event {
                 .Begin => events.push_byte('P'),
-                .Header => events.push_byte('H'),
+                .Header { .. } => events.push_byte('H'),
                 .Next => events.push_byte('N'),
                 .Close => events.push_byte('C'),
                 .Empty => events.push_byte('0'),
@@ -47,27 +44,24 @@ priv fn same(input: [u8], events: [u8], payload: [u8]) -> bool {
     for size in 1u64..=input.len + 1 {
         let out = std.bytes.Bytes.with_capacity(64)
         let seen = trace(input, size, mut out)
-        if !(std.bytes.cmp(seen, events) is .Equal) { return false }
-        if !(std.bytes.cmp(out, payload) is .Equal) { return false }
+        if !std.bytes.eq(seen, events) { return false }
+        if !std.bytes.eq(out, payload) { return false }
     }
     true
 }
 
 test "boundary validation is part of the parser" {
-    assert Parser.new("") is .None
-    assert Parser.new("a\rb") is .None
-    assert Parser.new("a\nb") is .None
+    assert Parser.new("", Limits {}) is .None
+    assert Parser.new("a\rb", Limits {}) is .None
+    assert Parser.new("a\nb", Limits {}) is .None
     let boundary = std.bytes.Bytes.zeroed(256)
-    assert Parser.new(boundary) is .Some(_)
+    assert Parser.new(boundary, Limits {}) is .Some(_)
     boundary.push_byte('x')
-    assert Parser.new(boundary) is .None
+    assert Parser.new(boundary, Limits {}) is .None
 }
 
 test "a split closing delimiter cannot leak into file data" {
-    let parser = match Parser.new("edge") {
-        .Some(p) => p,
-        .None => { assert false; return },
-    }
+    let .Some(parser) = Parser.new("edge", Limits {}) else { assert false; return }
     let buf = std.bytes.Bytes.with_capacity(32)
     buf.push_str("--edge\r\n\r\nabc\r\n--edge-")
     assert parser.step(buf) is .Begin
@@ -128,4 +122,69 @@ test "an empty part can end at the blank line after its headers" {
     assert same("--edge\r\nA: 1\r\n\r\n--edge--", "PHCF", "")
     // A lookalike in the same place is still the start of the body.
     assert same("--edge\r\nA: 1\r\n\r\n--edgeX\r\n--edge--", "PHDCF", "--edgeX")
+}
+
+test "a preamble may contain lines that look like the boundary" {
+    assert same("hi\r\n--edgeX\r\n--edge-\r\n--edge  x\r\n--edge\r\n\r\nx\r\n--edge--", "PDCF", "x")
+}
+
+test "padding after a boundary is dropped, and nothing else may follow it" {
+    assert same("--edge \t\r\n\r\nx\r\n--edge  \r\n\r\ny\r\n--edge--", "PDNDCF", "xy")
+    assert same("--edge\r\n\r\nx\r\n--edge y\r\n", "PD!", "x")
+}
+
+test "header offsets separate the name from the value" {
+    let line = "Name:  a value \r\n"
+    let .Some(parser) = Parser.new("edge", Limits {}) else { assert false; return }
+    assert parser.step("--edge\r\n") is .Begin
+    let .Header { colon, value_start } = parser.step(line) else { assert false; return }
+    assert line[..colon] == "Name"
+    assert line[value_start..parser.used - 2] == "a value "
+}
+
+test "blank lines before the first boundary take one event" {
+    let .Some(parser) = Parser.new("edge", Limits {}) else { assert false; return }
+    let input = "\r\n\r\n\n\r\r\n--edge\r\n"
+    assert parser.step(input) is .Skip
+    assert parser.used == 8
+    assert parser.step(input[parser.used..]) is .Begin
+}
+
+/// The first problem step reports for one part with these header bytes.
+priv fn problem(headers: [u8], limits: Limits) -> Option<Problem> {
+    let .Some(parser) = Parser.new("edge", limits) else { return .None }
+    let _ = parser.step("--edge\r\n")
+    let at: u64 = 0
+    while at < headers.len {
+        match parser.step(headers[at..]) {
+            .Invalid(found) => return .Some(found),
+            .More => return .None,
+            _ => {},
+        }
+        at += parser.used
+    }
+    .None
+}
+
+test "limits are adjustable and each rejection says why" {
+    let strict = Limits { max_headers: 1, max_header_size: 4 }
+    assert problem("A: b\r\n\r\n", strict) is .None
+    assert problem("A: bc\r\n", strict) is .Some(.HeaderTooLong)
+    assert problem("A: bc", strict) is .Some(.HeaderTooLong)
+    assert problem("A: b\r\nC: d\r\n", strict) is .Some(.TooManyHeaders)
+    assert problem("no colon\r\n", Limits {}) is .Some(.Header)
+    assert problem("A:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\n", Limits { max_headers: 9 }) is .None
+}
+
+test "random bodies read the same however they are split" (seed: u64, mut t: std.Tape) {
+    let pieces: [view str; 12] = [
+        "\r\n--edge\r\n", "\r\n--edge--", "\r\n--edge", "--edge", "\r\n\r\n", "\r\n",
+        "\r", "-", " ", "A: b\r\n", "x", ":",
+    ]
+    let input = std.bytes.Bytes.with_capacity(128)
+    if t.bool() { input.push_str("--edge\r\n") }
+    for _ in 0..t.pick(12) { input.push_str(pieces[t.pick(12)]) }
+    let payload = std.bytes.Bytes.with_capacity(64)
+    let events = trace(input, input.len() + 1, mut payload)
+    assert same(input, events, payload)
 }

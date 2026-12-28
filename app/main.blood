@@ -1,20 +1,21 @@
-namespace multipart
+namespace app
 
-// Raw mode is a streaming sink for the benchmark. Trace mode preserves
-// metadata and hex-encodes arbitrary binary data for the parity harness.
-priv fn emit(event: Event, p: Parser, d: [u8], raw: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+// A command-line reader for the parity tests and benchmarks. It reads a multipart
+// body from stdin and prints one line per event, with bytes as hex. In raw mode
+// it prints only the body bytes.
+priv fn emit(event: multipart.Event, used: u64, d: [u8], raw: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if raw {
-        if event is .Data { std.sys.Stdio.write_out(d[..p.used])? }
+        if event is .Data { std.sys.Stdio.write_out(d[..used])? }
         return
     }
     match event {
         .Begin => std.sys.Stdio.write_out("P\n")?,
-        .Header => {
-            let key = std.enc.hex_str(d[..p.colon])
-            let value = std.enc.hex_str(d[p.value_start..p.used - 2])
+        .Header { colon, value_start } => {
+            let key = std.enc.hex_str(d[..colon])
+            let value = std.enc.hex_str(d[value_start..used - 2])
             std.sys.Stdio.write_out("H $key $value\n")?
         },
-        .Data => std.sys.Stdio.write_out("D ${std.enc.hex_str(d[..p.used])}\n")?,
+        .Data => std.sys.Stdio.write_out("D ${std.enc.hex_str(d[..used])}\n")?,
         .Next => std.sys.Stdio.write_out("E\nP\n")?,
         .Close => std.sys.Stdio.write_out("E\nF\n")?,
         .Empty => std.sys.Stdio.write_out("F\n")?,
@@ -24,7 +25,7 @@ priv fn emit(event: Event, p: Parser, d: [u8], raw: bool) needs { std.sys.Stdio 
 
 priv fn stream(boundary: [u8], size: u64, raw: bool) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     if size == 0 || size > 1048576 { return 2 }
-    let parser = match Parser.new(boundary) {
+    let parser = match multipart.Parser.new(boundary, multipart.Limits {}) {
         .Some(p) => p,
         .None => return 2,
     }
@@ -35,9 +36,9 @@ priv fn stream(boundary: [u8], size: u64, raw: bool) -> u8 needs { std.sys.Stdio
         while at < buf.len() {
             let d = buf.view_range(at, buf.len())
             let event = parser.step(d)
-            if event is .Invalid { return 1 }
+            if event is .Invalid(_) { return 1 }
             if event is .More { break }
-            emit(event, parser, d, raw)?
+            emit(event, parser.used, d, raw)?
             at += parser.used
         }
         buf.consume(at)
@@ -49,7 +50,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let args = std.os.args_bytes()
     if args.len() < 2 || args.len() > 3 { return 2 }
     let raw = args.len() == 3
-    if raw && !(std.bytes.cmp(args[2], "raw") is .Equal) { return 2 }
+    if raw && !(std.bytes.eq(args[2], "raw")) { return 2 }
     let pos: u64 = 0
     let size = try { std.bytes.parse_u64(args[1], 10, mut pos)? } catch {
         std.Malformed { .. } => return 2,

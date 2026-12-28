@@ -8,7 +8,7 @@
 
 - [ ] **Allow different failure points.** We assume callers discard partial output on error. If callers use those bytes before completion, should we also check what Blood emits before rejecting?
 
-- [ ] **Pin the reference and compiler, not the reader.** `python-multipart==0.0.37` and Blood 0.0.23 stay fixed so failures are reproducible. CI builds the reader from the commit under test so a reader change cannot skip these checks.
+- [ ] **Pin the reference and compiler, not the reader.** `python-multipart==0.0.37` and Blood 0.0.25 stay fixed so failures are reproducible. CI builds the reader from the commit under test so a reader change cannot skip these checks.
 
 ## Review references
 
