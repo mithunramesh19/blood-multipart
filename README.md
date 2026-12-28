@@ -94,9 +94,11 @@ You can also [use the parser directly from Blood](docs/blood-api.md).
 
 - **It refuses incomplete uploads.** If the closing marker is missing, python-multipart
   finishes without an error, and a FastAPI form can answer `200 OK` with a file missing. This
-  package raises an error.
-- **It does not mistake a damaged upload for an empty one.** If damage hides every file, python-multipart can
-  report an empty upload. `read_parts` and the aiohttp reader raise an error.
+  package raises an error. An app that calls python-multipart directly can add the same check in a
+  few lines, and a dropped connection is noticed with either one.
+- **It notices a damaged first boundary.** If that hides every file, python-multipart can report an
+  empty upload. `read_parts` and the aiohttp reader raise an error. If a later boundary is intact,
+  the parts before it are still skipped without an error.
 - **It covers less.** It replaces the low-level parser only. Outside aiohttp there is no form object,
   temporary file handling, or base64 and quoted-printable decoding.
 - **It is not a drop-in for FastAPI's `UploadFile`.** FastAPI has no setting for the parser. Use
@@ -120,7 +122,7 @@ and use python-multipart.
 | Folder | What is in it |
 | --- | --- |
 | [`pkg/multipart`](pkg/multipart/parser.blood) | The parser, in one Blood file, and its tests |
-| [`native`](native/bridge.blood) | The thin layer that lets Python call it, in Blood and about 170 lines of [C](native/python.c) |
+| [`native`](native/bridge.blood) | The thin layer that lets Python call it, in Blood and about 180 lines of [C](native/python.c) |
 | [`python`](python/blood_multipart) | The Python package and its tests |
 | [`examples`](examples/fastapi_stream.py) | The FastAPI app above |
 | [`app`](app/main.blood) and [`parity`](parity/README.md) | A command-line reader, and the comparison with python-multipart that uses it |
