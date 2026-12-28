@@ -128,7 +128,11 @@ class BloodPart(BodyPartReader):
         self._at_eof = True
 
     async def read_chunk(self, size=8192):
-        """Return up to size bytes as soon as there are any, and b"" at the end."""
+        """Return up to size bytes as soon as there are any, and b"" at the end.
+
+        aiohttp's own reader waits until it has size bytes. So read until b"", and do not
+        count on a fixed number of chunks.
+        """
         if size < 1:
             raise ValueError("size must be at least 1")
         self._check_whole()
@@ -206,7 +210,9 @@ class _Chunks:
 
     async def __anext__(self):
         chunk, more = await self._content.readchunk()
-        if not chunk and not more:
+        # An empty body is one object that all requests share. From the second request on
+        # it says that more is coming, forever.
+        if not chunk and (not more or self._content.at_eof()):
             raise StopAsyncIteration
         return chunk
 
@@ -228,37 +234,44 @@ class BloodReader(MultipartReader):
 
     async def next(self):
         """Return the next part, or None at the end. Skips what is left of the current one."""
-        while not self._at_eof:
-            if self._last_part is not None:
-                await self._last_part._skip()
-            record = next(self._upload.records, None) or await self._upload.more()
-            if record and not record[0] & BEGINS:
-                continue
-            if self._last_part is not None:
-                self._last_part._skipping = False
-                self._last_part = None
-            if record is None:
-                self._at_eof = True
-                break
-            part = BloodPart(self, record)
-            if part.headers.get("Content-Type", "").lower().startswith("multipart/"):
-                raise MultipartError("A part that is itself multipart is not supported")
-            if part.name != "_charset_":
+        try:
+            while not self._at_eof:
+                if self._last_part is not None:
+                    await self._last_part._skip()
+                record = next(self._upload.records, None) or await self._upload.more()
+                if record and not record[0] & BEGINS:
+                    continue
+                if self._last_part is not None:
+                    self._last_part._skipping = False
+                    self._last_part = None
+                if record is None:
+                    self._at_eof = True
+                    break
+                part = BloodPart(self, record)
+                if part.headers.get("Content-Type", "").lower().startswith("multipart/"):
+                    raise MultipartError("A part that is itself multipart is not supported")
+                if part.name != "_charset_":
+                    self._last_part = part
+                    return part
+                # RFC 7578 section 4.6: this field names the encoding of the others.
+                charset = b""
+                try:
+                    while chunk := await part.read_chunk(32):
+                        charset += chunk
+                        if len(charset) > 31:
+                            raise MultipartError("Invalid default charset")
+                except CancelledError:
+                    self._upload.give_up()
+                    raise
+                self._default_charset = charset.strip().decode("ascii", "replace")
                 self._last_part = part
-                return part
-            # RFC 7578 section 4.6: this field names the encoding of the others.
-            charset = b""
-            try:
-                while chunk := await part.read_chunk(32):
-                    charset += chunk
-                    if len(charset) > 31:
-                        raise MultipartError("Invalid default charset")
-            except CancelledError:
-                self._upload.give_up()
-                raise
-            self._default_charset = charset.strip().decode("ascii", "replace")
-            self._last_part = part
-        return None
+            return None
+        except CancelledError:
+            raise
+        except BaseException:
+            # A refused part must not be left out as if the upload never had it.
+            self._upload.give_up()
+            raise
 
 
 async def multipart(request):

@@ -267,6 +267,30 @@ class Reading(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(MultipartError, "already read"):
             await blood_uploads(request, read)
 
+    async def test_empty_uploads_never_block_the_server(self):
+        async def answer(request):
+            try:
+                return web.json_response(len(await all_parts(request)))
+            except MultipartError:
+                return web.Response(status=400)
+
+        app = web.Application(middlewares=[blood_uploads])
+        app.router.add_post("/", answer)
+        async with TestClient(TestServer(app)) as client:
+            for _ in range(3):  # aiohttp shares one empty body between requests.
+                self.assertEqual((await client.post("/", data=b"", headers=FORM)).status, 400)
+            self.assertEqual((await client.post("/", data=upload((named(b'name="a"'), b"x")), headers=FORM)).status, 200)
+
+    async def test_nothing_follows_a_refused_part(self):
+        async def read(request):
+            reader = await request.multipart()
+            for _ in range(3):
+                with self.assertRaises(MultipartError):
+                    await reader.next()
+
+        nested = named(b'name="n"', b"Content-Type: multipart/mixed; boundary=x")
+        await read_with(read, upload((nested, b"x"), (named(b'name="a"'), b"y")))
+
     async def test_text_that_hides_every_part_is_refused(self):
         body = b"x" + upload((named(b'name="f"; filename="f"'), b"lost"))
         for handler in (all_parts, posted):

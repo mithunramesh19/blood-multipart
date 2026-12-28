@@ -1,7 +1,7 @@
 """Hand an application each part of an upload while the rest is still arriving."""
 
 import re
-from asyncio import CancelledError, current_task
+from asyncio import CancelledError, current_task, sleep
 
 from ._native import BEGINS, ENDS, NOT_PLAIN, MultipartError, NativeParser, as_bytes
 
@@ -107,6 +107,7 @@ class _Upload:
     def give_up(self):
         """Refuse to go on, because bytes the application waited for were dropped."""
         self._failed = True
+        self.records = iter(())
 
     async def more(self):
         """Return the next piece, or None at the end of a complete upload."""
@@ -119,6 +120,9 @@ class _Upload:
         while not parser.unread:
             try:
                 chunk = await anext(self._chunks)
+                if not chunk:
+                    # A source that never runs out of empty chunks must not block other tasks.
+                    await sleep(0)
             except StopAsyncIteration:
                 parser.finish()
                 return None
@@ -178,6 +182,7 @@ class _Parts:
 
     async def aclose(self):
         """Give up on the upload. Reading on after this is an error."""
+        self._upload.records = iter(())
         self._parser.close()
 
 

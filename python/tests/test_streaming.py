@@ -315,6 +315,23 @@ class Timeouts(unittest.IsolatedAsyncioTestCase):
         parts = [(p, await p.read(9)) async for p in read_parts(TYPE, chunks(part("a", b"0123"), b"--b--"))]
         self.assertEqual([await p.read(9) for p, _ in parts], [b""])
 
+    async def test_endless_empty_chunks_do_not_block_other_tasks(self):
+        async def source():
+            while True:
+                yield b""
+
+        with self.assertRaises(TimeoutError):
+            await asyncio.wait_for(anext(read_parts(TYPE, source())), 0.05)
+
+    async def test_nothing_is_handed_out_after_closing(self):
+        parts = read_parts(TYPE, chunks(part("a", b"1") + part("b", b"2") + b"--b--"))
+        first = await anext(parts)
+        await parts.aclose()
+        for _ in range(2):
+            with self.assertRaises(MultipartError):
+                await anext(parts)
+        self.assertEqual(first.name, "a")
+
     async def test_an_interrupted_loop_never_ends_as_if_complete(self):
         async def stalls():
             yield part("f", b"one")
