@@ -116,32 +116,37 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
                 async for _ in read_parts(value, chunks()):
                     pass
 
-    async def test_an_earlier_part_has_nothing_left(self):
+    async def test_an_earlier_part_cannot_be_read_late(self):
         kept = []
         async for p in read_parts(TYPE, chunks(part("a", b"one"), part("b", b"two") + b"--b--")):
             kept.append(p)
             if len(kept) == 2:
                 self.assertEqual(await p.read(10), b"two")
-                self.assertEqual(await kept[0].read(10), b"")
+                with self.assertRaisesRegex(MultipartError, "before asking for the next"):
+                    await kept[0].read(10)
 
     async def test_a_part_kept_after_leaving_the_loop_cannot_pass_for_a_short_file(self):
         parts = read_parts(TYPE, chunks(part("a", b"one" * 50)[:-20], b"rest"))
         async for kept in parts:
             break
         await parts.aclose()
-        with self.assertRaisesRegex(MultipartError, "inside the read_parts loop"):
-            await kept.read(1000)
+        for wait in (kept.read(1000), anext(parts)):
+            with self.assertRaisesRegex(MultipartError, "closed"):
+                await wait
 
-    async def test_a_part_read_while_the_loop_closes_raises_the_same_error(self):
-        async def slow():
-            for chunk in (part("a", b"one" * 50)[:-20], b"rest", b"\r\n--b--"):
+    async def test_a_part_can_be_read_after_leaving_the_loop(self):
+        async def slow(*items):
+            for chunk in items:
                 await asyncio.sleep(0.001)
                 yield chunk
 
-        async for kept in read_parts(TYPE, slow()):
+        start = part("a", b"one" * 50)[:-20]
+        async for kept in read_parts(TYPE, slow(start, b"rest", b"\r\n--b--")):
             break
-        # Nothing holds read_parts now, so asyncio closes it while read waits for a chunk.
-        with self.assertRaisesRegex(MultipartError, "inside the read_parts loop"):
+        self.assertEqual(await kept.read(1000), (b"one" * 50)[:-18] + b"rest")
+        async for kept in read_parts(TYPE, slow(start, b"rest")):
+            break
+        with self.assertRaises(MultipartError):
             await kept.read(1000)
 
     async def test_read_limits_across_chunks(self):
@@ -260,6 +265,55 @@ class Timeouts(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(p.read(100), 0.01)
                 source.send(b"two\r\n--b--", None)
                 await p.read(100)
+
+
+    async def test_asking_again_for_the_next_part(self):
+        source = self.Slow(part("a", b"one" * 9)[:-5])
+        parts = read_parts(TYPE, source)
+        await anext(parts)
+        for more in (part("a", b"one" * 9)[-5:-1], b"\n--b\r\nContent-Disposition: form-data; na"):
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(anext(parts), 0.01)
+            source.send(more)
+        with self.assertRaises(TimeoutError):
+            await asyncio.wait_for(anext(parts), 0.01)
+        source.send(b'me="b"\r\n\r\ntwo\r\n--b--', None)
+        self.assertEqual([(p.name, await p.read(9)) async for p in parts], [("b", b"two")])
+        self.assertEqual([p async for p in parts], [])
+
+    async def test_an_interrupted_loop_never_ends_as_if_complete(self):
+        async def stalls():
+            yield part("f", b"one")
+            await asyncio.sleep(60)
+
+        async def breaks():
+            yield part("f", b"one")
+            raise OSError("The connection was lost")
+
+        async def is_cancelled():
+            yield part("f", b"one")
+            raise asyncio.CancelledError
+
+        for source, error in ((stalls, TimeoutError), (breaks, OSError), (is_cancelled, asyncio.CancelledError)):
+            parts = read_parts(TYPE, source())
+            await anext(parts)
+            with self.subTest(source.__name__):
+                try:
+                    async with asyncio.timeout(0.01):
+                        await anext(parts)
+                    self.fail("There is no second part")
+                except error:
+                    pass
+                for _ in range(2):
+                    with self.assertRaises(MultipartError):
+                        async for _ in parts:
+                            pass
+
+    async def test_a_part_over_the_limit_stays_refused(self):
+        async for p in read_parts(TYPE, chunks(part("a", b"0123")[:-3], b"3456" + part("b", b"")[-2:] + b"--b--")):
+            for limit in (2, 100):
+                with self.assertRaisesRegex(MultipartError, "larger than 2 bytes"):
+                    await p.read(limit)
 
 
 class SameAsPython(unittest.IsolatedAsyncioTestCase):

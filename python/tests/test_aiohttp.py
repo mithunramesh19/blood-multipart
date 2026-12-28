@@ -212,6 +212,22 @@ class Reading(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(MultipartError, "not read to its end"):
             await blood_uploads(request, read)
 
+    async def test_a_form_cannot_be_read_again_from_the_middle(self):
+        async def read(request):
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(request.post(), 0.01)
+            request.content.feed_data(body[-60:])
+            request.content.feed_eof()
+            await request.post()
+
+        body = upload(*((named(b'name="t%d"' % i), b"text") for i in range(3)))
+        content = StreamReader(mock.Mock(_reading_paused=False), 2**16, loop=asyncio.get_running_loop())
+        content.feed_data(body[:-60])
+        request = make_mocked_request("POST", "/", headers=FORM, payload=content)
+        request.protocol.max_field_size = 8190
+        with self.assertRaisesRegex(MultipartError, "already read"):
+            await blood_uploads(request, read)
+
     async def test_text_that_hides_every_part_is_refused(self):
         body = b"x" + upload((named(b'name="f"; filename="f"'), b"lost"))
         for handler in (all_parts, posted):

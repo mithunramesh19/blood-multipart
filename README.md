@@ -85,7 +85,8 @@ You can also [use the parser directly from Blood](docs/blood-api.md).
 ## What your app still has to do
 
 - **Treat results as provisional until the loop ends.** A cut-off upload can only be
-  noticed at its end. If `MultipartError` is raised, undo what you already sent onward.
+  noticed at its end. If `MultipartError` is raised, undo what you already sent onward. The loop
+  only ends normally if the whole upload arrived, even when your app catches a timeout and goes on.
 - **Set size limits.** The package limits headers, not file sizes, the number of parts or the total.
 - **Never use `filename` as a path.** The client chose it.
 

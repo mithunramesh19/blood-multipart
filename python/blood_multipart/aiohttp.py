@@ -230,7 +230,10 @@ class BloodReader(MultipartReader):
 
 
 async def multipart(request):
-    """Like request.multipart(), for a multipart/form-data request."""
+    """Like request.multipart(), for a multipart/form-data request that nobody has started to read."""
+    if getattr(request.content, "_cursor", 0):
+        # Say post() was cancelled and is called again: the parts already read would be missing.
+        raise MultipartError("Part of this upload was already read")
     return BloodReader(request.headers, request.content, client_max_size=request.client_max_size,
                        max_field_size=getattr(request.protocol, "max_field_size", 8190))
 
