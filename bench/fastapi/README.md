@@ -25,7 +25,7 @@ The package got bug fixes after that. The main cases were measured again with 10
 a51e447, cd37ddc and 029d4e6 (`results/<commit>`), and did not change. On 029d4e6: 1.43x for
 the 900 mixed files, 1.40x for 100, 1.08x for one 64 MiB file and 1.48x for 32 clients. The
 cut-off counts below are identical. Storage was last measured on cd37ddc. A second session
-repeated the main cases on cd37ddc: 1.39x, 1.40x, 1.05x and 1.43x, in the same order.
+repeated the main cases on 029d4e6: 1.38x, 1.40x, 1.03x and 1.44x, in the same order.
 
 Run the `busy` suite after any change to `streaming.py`. A version between those commits was
 12% to 17% slower with 32 clients, and uploads sent one at a time did not show it.
