@@ -1,2 +1,6 @@
 /blood-multipart
 __pycache__/
+*.so
+/dist/
+/python/build/
+*.egg-info/
