@@ -21,11 +21,14 @@ rounds each (6 for the 32 clients and for forms sent to storage, 5 for slow conn
 One 256 KiB file is left out: python-multipart against itself ranged from 0.76x to 1.17x there.
 On every other body tested against itself it stayed between 0.96x and 1.04x.
 
-The parser got bug fixes after that. The main cases were measured again with 10 rounds on
-a51e447 and on cd37ddc (`results/cd37ddc`), and did not change. On cd37ddc:
-1.45x for the 900 mixed files, 1.41x for 100, 1.08x for one 64 MiB file and 1.51x for 32 clients.
-The cut-off counts below are identical.
-A second session repeated the main cases on cd37ddc: 1.39x, 1.40x, 1.05x and 1.43x, in the same order.
+The package got bug fixes after that. The main cases were measured again with 10 rounds on
+a51e447, cd37ddc and 029d4e6 (`results/<commit>`), and did not change. On 029d4e6: 1.43x for
+the 900 mixed files, 1.40x for 100, 1.08x for one 64 MiB file and 1.48x for 32 clients. The
+cut-off counts below are identical. Storage was last measured on cd37ddc. A second session
+repeated the main cases on cd37ddc: 1.39x, 1.40x, 1.05x and 1.43x, in the same order.
+
+Run the `busy` suite after any change to `streaming.py`. A version between those commits was
+12% to 17% slower with 32 clients, and uploads sent one at a time did not show it.
 
 **The checks by a second session** used other machines and scripts, on c40cb62: 1.45x for the
 900 mixed files, and 1.5x to 1.9x for 32 clients with a server on three cores. The gain depends on
