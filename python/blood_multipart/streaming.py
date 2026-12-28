@@ -6,10 +6,11 @@ from ._native import BEGINS, ENDS, NOT_PLAIN, MultipartError, NativeParser, as_b
 
 # ; name="value" or ; name=value, where a quoted value may escape " and \
 # Some clients send "folder\" without escaping the last character. So \" also closes a
-# value when nothing follows it, or when the next parameter does.
+# value at the very end. Anywhere else it must stay an escaped quote: guessing there
+# would let a file name change the field name.
 _PARAMETER = re.compile(r"""
     ;\s*([^\s=;]+)\s*=\s*
-    (?: "( (?:[^"\\]|\\.)* \\ (?="\s*(?:$|;\s*[^\s=;"]+\s*=\s*")) | (?:[^"\\]|\\.)* )"
+    (?: "( (?:[^"\\]|\\.)* \\ (?="\s*$) | (?:[^"\\]|\\.)* )"
       | ([^\s;]*) )""", re.VERBOSE)
 _ESCAPED = re.compile(r'\\(["\\])')
 
