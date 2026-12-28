@@ -1,0 +1,131 @@
+namespace multipart
+
+/// Feed input at most size bytes at a time, as the CLI does. Record one letter
+/// per event, joining adjacent data, and append the payload to out.
+priv fn trace(input: [u8], size: u64, mut out: std.bytes.Bytes) -> std.bytes.Bytes {
+    let parser = match Parser.new("edge") {
+        .Some(p) => p,
+        .None => return std.bytes.Bytes.with_capacity(0),
+    }
+    let events = std.bytes.Bytes.with_capacity(64)
+    let buf = std.bytes.Bytes.with_capacity(64)
+    let pos: u64 = 0
+    let in_data = false
+    while pos < input.len {
+        let end = if pos + size < input.len { pos + size } else { input.len }
+        buf.push_bytes(input[pos..end])
+        pos = end
+        while buf.len() > 0 {
+            let event = parser.step(buf)
+            if event is .More { break }
+            if event is .Invalid {
+                events.push_byte('!')
+                return events
+            }
+            if event is .Data {
+                if !in_data { events.push_byte('D') }
+                out.push_bytes(buf.view_range(0, parser.used))
+            }
+            in_data = event is .Data
+            match event {
+                .Begin => events.push_byte('P'),
+                .Header => events.push_byte('H'),
+                .Next => events.push_byte('N'),
+                .Close => events.push_byte('C'),
+                .Empty => events.push_byte('0'),
+                _ => {},
+            }
+            buf.consume(parser.used)
+        }
+    }
+    if parser.finished() { events.push_byte('F') }
+    events
+}
+
+/// Every read size must give the same events and payload.
+priv fn same(input: [u8], events: [u8], payload: [u8]) -> bool {
+    for size in 1u64..=input.len + 1 {
+        let out = std.bytes.Bytes.with_capacity(64)
+        let seen = trace(input, size, mut out)
+        if !(std.bytes.cmp(seen, events) is .Equal) { return false }
+        if !(std.bytes.cmp(out, payload) is .Equal) { return false }
+    }
+    true
+}
+
+test "boundary validation is part of the parser" {
+    assert Parser.new("") is .None
+    assert Parser.new("a\rb") is .None
+    assert Parser.new("a\nb") is .None
+    let boundary = std.bytes.Bytes.zeroed(256)
+    assert Parser.new(boundary) is .Some(_)
+    boundary.push_byte('x')
+    assert Parser.new(boundary) is .None
+}
+
+test "a split closing delimiter cannot leak into file data" {
+    let parser = match Parser.new("edge") {
+        .Some(p) => p,
+        .None => { assert false; return },
+    }
+    let buf = std.bytes.Bytes.with_capacity(32)
+    buf.push_str("--edge\r\n\r\nabc\r\n--edge-")
+    assert parser.step(buf) is .Begin
+    buf.consume(parser.used)
+    assert parser.step(buf) is .HeadersDone
+    buf.consume(parser.used)
+    assert parser.step(buf) is .Data
+    assert parser.used == 3
+    buf.consume(parser.used)
+    assert parser.step(buf) is .More
+    assert !parser.finished()
+    buf.push_str("-")
+    assert parser.step(buf) is .Close
+    assert parser.finished()
+}
+
+test "parts stay separate at every read size" {
+    assert same("--edge\r\nA: 1\r\n\r\nab\r\n--edge\r\nB: 2\r\nC: 3\r\n\r\ncd\r\n--edge--", "PHDNHHDCF", "abcd")
+}
+
+test "boundary lookalikes stay in the payload" {
+    assert same("--edge\r\n\r\na\r\n--edgeX\r\n--edg\r\n--edge-X\r\r\n--edge--", "PDCF", "a\r\n--edgeX\r\n--edg\r\n--edge-X\r")
+}
+
+test "a truncated message never finishes" {
+    assert same("--edge\r\n\r\nabc\r\n--edge-", "PD", "abc")
+    assert same("--edge\r\nA: 1\r\n", "PH", "")
+}
+
+test "malformed headers are rejected" {
+    assert same("--edge\r\n: v\r\n\r\n", "P!", "")
+    assert same("--edge\r\nA b: v\r\n\r\n", "P!", "")
+    assert same("--edge\r\nA: v\rx\r\n\r\n", "P!", "")
+    assert same("--edge\r\nA: v\nx\r\n\r\n", "P!", "")
+}
+
+test "a part accepts eight headers and rejects a ninth" {
+    assert same("--edge\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\n\r\nx\r\n--edge--", "PHHHHHHHHDCF", "x")
+    assert same("--edge\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\n\r\nx\r\n--edge--", "PHHHHHHHH!", "")
+}
+
+test "a preamble is skipped unless it starts with a hyphen" {
+    assert same("hi\r\n--edge\r\n\r\nx\r\n--edge--\r\nbye", "PDCF", "x")
+    assert same("-- hi\r\n--edge\r\n\r\nx\r\n--edge--", "!", "")
+    assert same("--edge--", "0F", "")
+}
+
+test "the header limit resets for each part" {
+    assert same("--edge\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\n\r\nx\r\n--edge\r\nA:\r\nA:\r\nA:\r\nA:\r\nA:\r\n\r\ny\r\n--edge--", "PHHHHHDNHHHHHDCF", "xy")
+}
+
+test "an opening boundary with extra bytes is rejected" {
+    assert same("--edgeX\r\n\r\nx\r\n--edge--", "!", "")
+}
+
+test "an empty part can end at the blank line after its headers" {
+    assert same("--edge\r\nA: 1\r\n\r\n--edge\r\nB: 2\r\n\r\nx\r\n--edge--", "PHNHDCF", "x")
+    assert same("--edge\r\nA: 1\r\n\r\n--edge--", "PHCF", "")
+    // A lookalike in the same place is still the start of the body.
+    assert same("--edge\r\nA: 1\r\n\r\n--edgeX\r\n--edge--", "PHDCF", "--edgeX")
+}

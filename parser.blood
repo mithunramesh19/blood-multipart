@@ -1,0 +1,141 @@
+namespace multipart
+
+@derive(Copy)
+pub enum Event { More, Skip, Begin, Header, HeadersDone, Data, Next, Close, Empty, Invalid }
+
+@derive(Copy)
+priv enum Phase { Start, Preamble, Headers, Body, Padding, Done }
+
+/// Feed the unconsumed bytes to step. Consume exactly used bytes after
+/// handling each event. More retains the entire slice until another read.
+pub struct Parser {
+    priv marker: std.bytes.Bytes
+    priv phase: Phase = .Start
+    priv between: bool = false
+    priv count: u64 = 0
+    priv fresh: bool = false
+    used: u64 = 0
+    colon: u64 = 0
+    value_start: u64 = 0
+}
+
+/// Accept the boundary parameter without the delimiter's two leading hyphens.
+/// Empty, overlong and line-breaking values cannot form a parser.
+pub fn Parser.new(boundary: [u8]) -> Option<Parser> {
+    if boundary.len == 0 || boundary.len > 256 { return .None }
+    for c in boundary {
+        if c == '\r' || c == '\n' { return .None }
+    }
+    let marker = std.bytes.Bytes.with_capacity(260)
+    marker.push_str("\r\n--")
+    marker.push_bytes(boundary)
+    .Some(Parser { marker: move marker })
+}
+
+priv fn token(c: u8) -> bool {
+    let extra: [u8] = "!#$%&'*+-.^_`|~"
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+    (c >= '0' && c <= '9') || extra.find_byte(0, extra.len, c) < extra.len
+}
+
+priv fn header(mut p: Parser, d: [u8]) -> Event {
+    let end = d.find_byte(0, d.len, '\r')
+    if end > 4224 { return .Invalid }
+    if end + 1 >= d.len { return .More }
+    if d[end + 1] != '\n' { return .Invalid }
+    p.used = end + 2
+    if end == 0 {
+        p.phase = .Body
+        p.fresh = true
+        return .HeadersDone
+    }
+    p.count += 1
+    if p.count > 8 || d.find_byte(0, end, '\n') < end { return .Invalid }
+    let i: u64 = 0
+    while i < end && token(d[i]) { i += 1 }
+    if i == 0 || i == end || d[i] != ':' { return .Invalid }
+    p.colon = i
+    i += 1
+    while i < end && d[i] == ' ' { i += 1 }
+    p.value_start = i
+    .Header
+}
+
+// A candidate is a delimiter only after both suffix bytes arrive.
+// A failed match in a file is ordinary payload, including its CRLF.
+priv fn delimiter(mut p: Parser, d: [u8], after: u64) -> Event {
+    let i = after
+    let padded = p.phase is .Padding
+    let body = if padded { p.between } else { p.phase is .Body }
+    // Whitespace commits a delimiter to the padding grammar. Discard it
+    // incrementally, even if it spans many reads.
+    while i < d.len && (d[i] == ' ' || d[i] == '\t') { i += 1 }
+    if i > after {
+        p.used = i
+        p.between = body
+        p.phase = .Padding
+        return .Skip
+    }
+    if i + 1 >= d.len { return .More }
+    if d[i] == '-' && d[i + 1] == '-' && !padded {
+        p.used = i + 2
+        p.phase = .Done
+        return if body { .Close } else { .Empty }
+    }
+    if d[i] == '\r' && d[i + 1] == '\n' {
+        p.used = i + 2
+        p.phase = .Headers
+        p.count = 0
+        return if body { .Next } else { .Begin }
+    }
+    if padded || p.phase is .Start { return .Invalid }
+    p.used = after
+    if body { .Data } else { .Skip }
+}
+
+pub fn Parser.step(mut p: Parser, d: [u8]) -> Event {
+    p.used = 0
+    if d.len == 0 { return .More }
+    if p.phase is .Done {
+        p.used = d.len
+        return .Skip
+    }
+    if p.phase is .Headers { return header(mut p, d) }
+    if p.phase is .Padding { return delimiter(mut p, d, 0) }
+    let n = p.marker.len()
+    if p.phase is .Start {
+        if d[0] == '\r' || d[0] == '\n' {
+            p.used = 1
+            return .Skip
+        }
+        if d[0] == '-' {
+            if d.len < n - 2 { return .More }
+            if !(std.bytes.cmp(d[..n - 2], p.marker.view_range(2, n)) is .Equal) { return .Invalid }
+            return delimiter(mut p, d, n - 2)
+        }
+        p.phase = .Preamble
+    }
+    // The blank line's CRLF may also open the next delimiter: an empty part.
+    if p.fresh {
+        let have = if d.len < n - 2 { d.len } else { n - 2 }
+        if std.bytes.cmp(d[..have], p.marker.view_range(2, 2 + have)) is .Equal {
+            if have < n - 2 { return .More }
+            let event = delimiter(mut p, d, have)
+            if !(event is .More) { p.fresh = false }
+            return event
+        }
+        p.fresh = false
+    }
+    let at = d.find(0, d.len, p.marker)
+    if at == 0 { return delimiter(mut p, d, n) }
+    // A partial marker can only start at CR in the last n-1 bytes.
+    if at == d.len {
+        let tail = if d.len >= n { d.len - n + 1 } else { 0u64 }
+        at = d.find_byte(tail, d.len, '\r')
+        if at == 0 { return .More }
+    }
+    p.used = at
+    if p.phase is .Body { .Data } else { .Skip }
+}
+
+pub fn Parser.finished(p: Parser) -> bool { p.phase is .Done }

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 408" width="840" height="408" role="img" aria-labelledby="title desc">
+  <title id="title">How Blood reads one multipart body</title>
+  <desc id="desc">An opening edge delimiter starts the part. Content-Type identifies plain text. After a blank line the parser streams abc. The closing delimiter ends the part and message.</desc>
+  <style>
+    /* Hallmark custom technical illustration. Align wire bytes with their effects. */
+    /* Keep the delimiter visually distinct from the payload, even at review width. */
+    .paper { fill: #fff9ec }
+    text { fill: #201d1a; font: 20px Arial, sans-serif }
+    .title { font: bold 37px Georgia, serif }
+    .bytes { font: 21px "DejaVu Sans Mono", monospace }
+    .accent { fill: #a01627; font-weight: bold }
+    .small { fill: #655b51; font-size: 17px }
+    .guide { stroke: #c4b7a5; fill: none }
+    .wash { fill: #f8e3d9 }
+  </style>
+  <rect class="paper" width="840" height="408"/>
+  <text class="title" x="36" y="56">How Blood reads one multipart body</text>
+  <text class="small" x="37" y="107">Bytes on the wire</text>
+  <text class="small" x="467" y="107">Parser action</text>
+  <path class="guide" d="M36 120H804 M36 350H804"/>
+  <rect class="wash" x="27" y="255" width="786" height="44"/>
+  <g class="guide">
+    <path d="M185 146H445 M410 189H445 M111 232H445 M96 275H445 M185 318H445"/>
+  </g>
+  <g class="bytes">
+    <text class="bytes" x="36" y="153"><tspan class="accent">--edge</tspan>\r\n</text>
+    <text class="bytes" x="36" y="196">Content-Type: text/plain\r\n</text>
+    <text class="bytes" x="36" y="239">\r\n</text>
+    <text class="bytes accent" x="36" y="282">abc</text>
+    <text class="bytes" x="36" y="325">\r\n<tspan class="accent">--edge--</tspan></text>
+  </g>
+  <text x="467" y="153">Start a part</text>
+  <text x="467" y="196">Read the header</text>
+  <text x="467" y="239">Finish reading headers</text>
+  <text class="accent" x="467" y="282">Stream three payload bytes</text>
+  <text x="467" y="325">End the part and the message</text>
+  <text class="small" x="36" y="384">Each \r\n represents two bytes, a carriage return and a line feed.</text>
+</svg>

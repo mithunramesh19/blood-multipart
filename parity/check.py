@@ -53,6 +53,12 @@ def cases():
     yield "bare_lf", "cut", b"--cut\r\nX: a\nb\r\n\r\nx\r\n--cut--"
     yield "duplicate_headers", "cut", b"--cut\r\nX:  1\r\nX: 2\r\n\r\n\r\n--cut--"
 
+    # A part with headers and no body: the blank line's CRLF opens the next delimiter.
+    head = b'--cut\r\nContent-Disposition: form-data; name="note"\r\n\r\n'
+    yield "empty_part", "cut", head + start + b"x\r\n--cut--"
+    yield "empty_last_part", "cut", head + b"--cut--"
+    yield "empty_part_lookalike", "cut", head + b"--cutX\r\n--cut--"
+
     # Probe both sides of the header length and count limits.
     for length in (4224, 4225):
         yield f"line_{length}", "cut", b"--cut\r\nX:" + b"a" * (length-2) + b"\r\n\r\nx\r\n--cut--"
