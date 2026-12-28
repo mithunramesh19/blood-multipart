@@ -21,4 +21,4 @@ Repository = "https://github.com/mithunramesh19/blood-multipart"
 packages = ["blood_multipart"]
 
 [tool.setuptools.package-data]
-blood_multipart = ["libmultipart.so"]
+blood_multipart = ["_blood.abi3.so"]

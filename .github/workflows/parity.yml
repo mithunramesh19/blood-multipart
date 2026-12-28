@@ -55,7 +55,7 @@ jobs:
           sh python/build.sh --wheel
           python -m venv "$RUNNER_TEMP/clean"
           "$RUNNER_TEMP/clean/bin/pip" install "$(ls dist/*.whl)[test]"
-          rm python/blood_multipart/libmultipart.so
+          rm python/blood_multipart/_blood.abi3.so
           "$RUNNER_TEMP/clean/bin/python" -m unittest discover -s python/tests
       - name: Test the package inside Gradio
         run: |
