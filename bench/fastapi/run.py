@@ -70,6 +70,7 @@ def bodies():
         "one 64 MiB csv": lambda: [("rows.csv", csv(64 * MIB))],
         "10 small files": lambda: folder(10),
         "100 small files": lambda: folder(100),
+        "200 small files": lambda: folder(200),
         "900 small files": lambda: folder(900),
         "900 tiny files": lambda: [(f"icon-{i}.png", binary(KIB, i)) for i in range(900)],
     }
@@ -194,7 +195,7 @@ SUITES = {
                             "10 small files": 1000, "100 small files": 100, "900 small files": 12, "900 tiny files": 20}, {}),
     "h11": ("/stream/hash", {"one 64 MiB": 4, "900 small files": 8}, {"http_stack": "h11"}),
     "slow": ("/stream/hash", {"one 2 MiB": 32, "100 small files": 32}, {"clients": 16, "piece": 1448, "rate": 1 * MIB}),
-    "busy": ("/stream/hash", {"one 2 MiB": 200, "100 small files": 200}, {"clients": 32}),
+    "busy": ("/stream/hash", {"one 2 MiB": 320, "200 small files": 320}, {"clients": 32}),
     "store": ("/stream/store", {"one 64 MiB": 5, "100 small files": 5}, {}),
     "store-form": ("/form/store", {"one 64 MiB": 5, "100 small files": 5}, {}),
 }
