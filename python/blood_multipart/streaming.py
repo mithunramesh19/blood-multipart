@@ -82,21 +82,26 @@ class _Upload:
         self._failed = False
         self.records = iter(())
 
+    def _require_open(self):
+        if self._parser.closed:
+            raise MultipartError("Read each part inside the read_parts loop")
+
     async def more(self):
         """Return the next piece, or None at the end of a complete upload."""
         if self._failed:
             # The application caught an earlier error and carried on.
             raise MultipartError("The upload was not read to its end")
-        parser = self._parser
-        if parser.closed:
-            raise MultipartError("Read each part inside the read_parts loop")
+        self._require_open()
         self._failed = True
+        parser = self._parser
         while not parser.unread:
             try:
                 chunk = await anext(self._chunks)
             except StopAsyncIteration:
                 parser.finish()
                 return None
+            # The application may have left the loop during that wait.
+            self._require_open()
             parser.add(as_bytes(chunk))
         self.records = iter(parser.pieces())
         self._failed = False

@@ -132,6 +132,18 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(MultipartError, "inside the read_parts loop"):
             await kept.read(1000)
 
+    async def test_a_part_read_while_the_loop_closes_raises_the_same_error(self):
+        async def slow():
+            for chunk in (part("a", b"one" * 50)[:-20], b"rest", b"\r\n--b--"):
+                await asyncio.sleep(0.001)
+                yield chunk
+
+        async for kept in read_parts(TYPE, slow()):
+            break
+        # Nothing holds read_parts now, so asyncio closes it while read waits for a chunk.
+        with self.assertRaisesRegex(MultipartError, "inside the read_parts loop"):
+            await kept.read(1000)
+
     async def test_read_limits_across_chunks(self):
         body = part("a", b"0123456789") + b"--b--"
         for size in range(1, len(body) + 1):
