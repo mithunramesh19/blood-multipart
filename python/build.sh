@@ -13,6 +13,10 @@ clang -shared -fPIC -O2 -Wall -Wextra -Werror -fvisibility=hidden -fuse-ld=lld \
     native/python.c "$tmp/libbridge.a" -o "$out.new"
 # Replace the file instead of rewriting one that a running worker has loaded.
 mv "$out.new" "$out"
+# The same parser without the C layer, for BLOOD_MULTIPART_BRIDGE=ctypes.
+lib=python/blood_multipart/libmultipart.so
+blood build bridge --release --emit cdylib -o "$lib.new"
+mv "$lib.new" "$lib"
 if [ "${1:-}" = --wheel ]; then
     python3 -m pip wheel --quiet --no-deps --wheel-dir dist ./python
     ls dist

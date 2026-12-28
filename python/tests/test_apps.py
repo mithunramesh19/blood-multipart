@@ -17,6 +17,7 @@ from starlette import formparsers
 from blood_multipart import MultipartParser
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "examples"))
+import fastapi_large_files  # noqa: E402
 import fastapi_stream  # noqa: E402
 
 PAYLOAD = bytes(range(256)) * 5000 + b"\r\n--"
@@ -47,6 +48,17 @@ class FastAPIExample(unittest.IsolatedAsyncioTestCase):
             for body, headers in ((EMPTY_FIELD, RAW), (b"x", RAW), (b"{}", {"content-type": "text/json"})):
                 reply = await http.post("/upload", content=body, headers=headers)
                 self.assertEqual(reply.status_code, 400, reply.text)
+
+
+    async def test_large_files_example(self):
+        sent = {"big.bin": PAYLOAD, "small.txt": b"hi", "empty": b""}
+        async with client(fastapi_large_files.app) as http:
+            reply = await http.post("/upload", files=[("f", item) for item in sent.items()])
+            self.assertEqual(reply.json(), [
+                {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+                for name, data in sent.items()])
+            cut_off = await http.post("/upload", content=EMPTY_FIELD, headers=RAW)
+            self.assertEqual(cut_off.status_code, 400)
 
 
 class Compatibility(unittest.IsolatedAsyncioTestCase):

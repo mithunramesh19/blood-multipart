@@ -124,6 +124,24 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await p.read(10), b"two")
                 self.assertEqual(await kept[0].read(10), b"")
 
+    async def test_a_part_kept_after_leaving_the_loop_cannot_pass_for_a_short_file(self):
+        parts = read_parts(TYPE, chunks(part("a", b"one" * 50)[:-20], b"rest"))
+        async for kept in parts:
+            break
+        await parts.aclose()
+        with self.assertRaisesRegex(MultipartError, "inside the read_parts loop"):
+            await kept.read(1000)
+
+    async def test_read_limits_across_chunks(self):
+        body = part("a", b"0123456789") + b"--b--"
+        for size in range(1, len(body) + 1):
+            pieces = [body[i:i + size] for i in range(0, len(body), size)]
+            async for p in read_parts(TYPE, chunks(*pieces)):
+                self.assertEqual(await p.read(10), b"0123456789")
+            with self.assertRaisesRegex(MultipartError, "larger than 9 bytes"):
+                async for p in read_parts(TYPE, chunks(*pieces)):
+                    await p.read(9)
+
     async def test_a_source_that_breaks_cannot_pass_for_a_complete_upload(self):
         async def broken():
             yield part("a", b"one" * 50)[:-20]

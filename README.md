@@ -26,7 +26,8 @@ async def upload(request: Request):
 
 ## Try it
 
-You need Linux x86-64 with glibc 2.34 or later, Python 3.11 or later,
+You need Linux x86-64 with glibc 2.34 or later, Python 3.11 or later with its C headers
+(`python3-dev` on Debian and Ubuntu),
 [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) on your `PATH`, and Clang 16 or later.
 
 ```sh
@@ -100,7 +101,7 @@ and use python-multipart.
 | Folder | What is in it |
 | --- | --- |
 | [`pkg/multipart`](pkg/multipart/parser.blood) | The parser, in one Blood file, and its tests |
-| [`native`](native/bridge.blood) | The three C functions that let Python call it |
+| [`native`](native/bridge.blood) | The thin layer that lets Python call it, in Blood and about 170 lines of [C](native/python.c) |
 | [`python`](python/blood_multipart) | The Python package and its tests |
 | [`examples`](examples/fastapi_stream.py) | The FastAPI app above |
 | [`app`](app/main.blood) and [`parity`](parity/README.md) | A command-line reader, and the comparison with python-multipart that uses it |

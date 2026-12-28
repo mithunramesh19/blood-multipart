@@ -1,14 +1,19 @@
 """Keep track of one upload: which bytes were read, and which wait for the next chunk.
 
-The module _blood is native/python.c over native/bridge.blood. Blood never keeps a
-pointer to Python's memory: it borrows the bytes for one call.
+The module _blood is native/python.c over native/bridge.blood. _ctypes_bridge does the
+same without C, more slowly. Blood never keeps a pointer to Python's memory: it
+borrows the bytes for one call.
 """
 
+import os
 from weakref import finalize
 
 try:
-    from . import _blood
-except ImportError as error:
+    if os.environ.get("BLOOD_MULTIPART_BRIDGE") == "ctypes":
+        from . import _ctypes_bridge as _blood
+    else:
+        from . import _blood
+except (ImportError, OSError) as error:
     raise ImportError(f"Cannot load the Blood parser ({error}). The package supports Linux x86-64 "
                       "only, and a source checkout needs python/build.sh first.") from error
 
