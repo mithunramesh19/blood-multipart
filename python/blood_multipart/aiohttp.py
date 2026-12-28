@@ -6,7 +6,10 @@ One line covers every handler that calls request.multipart() or request.post():
 
 A handler can also call `await multipart(request)` itself. Both give aiohttp's own
 kinds of reader, so the code that reads the parts stays as it is. Parts that are
-themselves multipart, or have more than 16 headers, are refused.
+themselves multipart, or have more than 16 headers, are refused. A part raises when
+read() has failed on it before, or when a timeout stopped next() halfway through skipping it:
+what is left must not pass for the whole part. After a finished skip it reads as empty, as
+in aiohttp.
 """
 
 import re
@@ -70,6 +73,7 @@ class BloodPart(BodyPartReader):
         self._too_large = reader._too_large
         self._taken = 0
         self._ended = flags & ENDS
+        self._failed = self._skipping = False
         # aiohttp strips leading slashes and has its own reading of rarer spellings.
         values = f"{self._name}\n{self._filename}"
         self._plain = not flags & NOT_PLAIN and not re.search(r"^/|[\\;\ufffd]", values, re.M)
@@ -102,10 +106,32 @@ class BloodPart(BodyPartReader):
         self._body = self._body[self._taken:] + record[2] if self._body else record[2]
         self._taken = 0
 
+    def _check_whole(self):
+        if self._failed:
+            raise MultipartError("An earlier read() of this part failed")
+        if self._skipping:
+            raise MultipartError("Part of this field or file was already skipped")
+
+    async def release(self):
+        """Skip the rest of the part."""
+        await self._skip()
+        self._skipping = False
+
+    async def _skip(self):
+        if self._at_eof:
+            return
+        self._skipping = True  # First, because a timeout can stop this halfway.
+        self._body, self._taken = b"", 0
+        while not self._ended:
+            record = next(self._upload.records, None) or await self._upload.more()
+            self._ended = record[0] & ENDS
+        self._at_eof = True
+
     async def read_chunk(self, size=8192):
         """Return up to size bytes as soon as there are any, and b"" at the end."""
         if size < 1:
             raise ValueError("size must be at least 1")
+        self._check_whole()
         if self._at_eof or not await self._fill():
             return b""
         if self._encoding:
@@ -131,24 +157,28 @@ class BloodPart(BodyPartReader):
 
     async def read(self, *, decode=False):
         """Return the whole part. Raise if it is over the application's client_max_size."""
+        self._check_whole()
         data = bytearray()
         try:
             while chunk := await self.read_chunk(sys.maxsize):
                 data += chunk
                 self._too_large(len(data))
-        except CancelledError:
+            if decode and data:
+                data = self.decode(data)
+                # A coroutine in aiohttp 3.13, a plain method before and after.
+                if isawaitable(data):
+                    data = await data
+        except BaseException as error:
             # The bytes so far are lost, so the rest must not pass for the whole part.
-            self._upload.give_up()
+            self._failed = True
+            if isinstance(error, CancelledError):
+                self._upload.give_up()
             raise
-        if decode and data:
-            data = self.decode(data)
-            # A coroutine in aiohttp 3.13, a plain method before and after.
-            if isawaitable(data):
-                data = await data
         return data
 
     async def readline(self):
         """Return the next line with its line break, and b"" at the end."""
+        self._check_whole()
         if self._at_eof or not await self._fill():
             return b""
         searched = 0
@@ -200,14 +230,16 @@ class BloodReader(MultipartReader):
         """Return the next part, or None at the end. Skips what is left of the current one."""
         while not self._at_eof:
             if self._last_part is not None:
-                await self._last_part.release()
-                self._last_part = None
+                await self._last_part._skip()
             record = next(self._upload.records, None) or await self._upload.more()
+            if record and not record[0] & BEGINS:
+                continue
+            if self._last_part is not None:
+                self._last_part._skipping = False
+                self._last_part = None
             if record is None:
                 self._at_eof = True
                 break
-            if not record[0] & BEGINS:
-                continue
             part = BloodPart(self, record)
             if part.headers.get("Content-Type", "").lower().startswith("multipart/"):
                 raise MultipartError("A part that is itself multipart is not supported")

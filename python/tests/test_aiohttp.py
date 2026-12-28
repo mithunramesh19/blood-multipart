@@ -209,8 +209,47 @@ class Reading(unittest.IsolatedAsyncioTestCase):
         content.feed_data(body[:-30])
         request = make_mocked_request("POST", "/", headers=FORM, payload=content)
         request.protocol.max_field_size = 8190
-        with self.assertRaisesRegex(MultipartError, "not read to its end"):
+        with self.assertRaisesRegex(MultipartError, "earlier read"):
             await blood_uploads(request, read)
+
+    async def test_a_part_that_lost_bytes_never_passes_for_a_short_file(self):
+        reads = (lambda p: p.read(), lambda p: p.read_chunk(), lambda p: p.readline(), lambda p: p.text())
+
+        async def interrupted_skip(request):
+            reader = await request.multipart()
+            part = await reader.next()
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(reader.next(), 0.01)
+            request.content.feed_data(body[60:])
+            request.content.feed_eof()
+            for read in reads * 2:
+                with self.assertRaises(MultipartError):
+                    await read(part)
+            self.assertEqual((await reader.next()).name, "b")
+            self.assertEqual(await part.read(), b"")  # As in aiohttp, once the skip is finished.
+
+        async def over_the_limit(request):
+            reader = await request.multipart()
+            part = await reader.next()
+            with self.assertRaises(web.HTTPRequestEntityTooLarge):
+                await part.read()
+            for read in reads:
+                with self.assertRaises(MultipartError):
+                    await read(part)
+            after = await reader.next()
+            self.assertEqual(await after.read(), b"ok")
+            with self.assertRaises(MultipartError):
+                await part.read()
+            self.assertEqual(await after.read(), b"")  # It was read to its end.
+
+        body = upload((named(b'name="a"'), b"x" * 40), (named(b'name="b"'), b"ok"))
+        content = StreamReader(mock.Mock(_reading_paused=False), 2**16, loop=asyncio.get_running_loop())
+        content.feed_data(body[:60])
+        request = make_mocked_request("POST", "/", headers=FORM, payload=content, client_max_size=1 << 30)
+        request.protocol.max_field_size = 8190
+        await blood_uploads(request, interrupted_skip)
+        for step in (None, 1, 7):
+            await read_with(over_the_limit, body, step, limit=10)
 
     async def test_a_form_cannot_be_read_again_from_the_middle(self):
         async def read(request):
