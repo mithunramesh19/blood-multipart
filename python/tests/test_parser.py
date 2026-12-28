@@ -137,6 +137,18 @@ class Lifetime(unittest.TestCase):
             self.assertTrue(trace(MultipartParser, b"b", [body])[0])
         self.assertLess(calls.call_count, 20)
 
+    def test_bytes_a_client_repeats_do_not_multiply_the_work(self):
+        # One event for each blank line or false boundary would let a client keep a server busy.
+        false_boundaries = b"\r\n--bX" * 10_000
+        body = b"\r\n" * 10_000 + b"--b\r\n\r\n" + false_boundaries + b"\r\n--b--"
+        pieces = []
+        parser = MultipartParser(b"b", {"on_part_data": lambda data, i, j: pieces.append(data[i:j])})
+        with patch.object(_native._blood, "events", wraps=_native._blood.events) as calls:
+            parser.write(body)
+            parser.finalize()
+        self.assertEqual(b"".join(pieces), false_boundaries)
+        self.assertEqual((len(pieces), calls.call_count), (1, 1))
+
     def test_a_failing_callback_stops_and_frees_the_parser(self):
         def fail():
             raise LookupError("stop")

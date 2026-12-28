@@ -56,6 +56,7 @@ pub fn Parser.next_piece(mut p: Parser, d: [u8], from: u64) -> Piece {
     let head = Head { lines: Span { start: from } }
     while piece.end < d.len {
         let at = piece.end
+        let after_text = p.phase is .Preamble
         let event = p.step(d[at..])
         piece.end = at + p.used
         match event {
@@ -90,7 +91,15 @@ pub fn Parser.next_piece(mut p: Parser, d: [u8], from: u64) -> Piece {
                 piece.progress = .Invalid(problem)
                 return piece
             },
-            .Skip | .Empty => {},
+            .Empty => {
+                // Text, then a closing boundary: the first boundary was damaged, and
+                // the parts after it were taken for text. Say so instead of losing them.
+                if after_text {
+                    piece.progress = .Invalid(.Boundary)
+                    return piece
+                }
+            },
+            .Skip => {},
         }
     }
     // The input can also stop exactly between two header lines.

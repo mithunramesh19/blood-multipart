@@ -5,7 +5,12 @@ import re
 from ._native import BEGINS, ENDS, NOT_PLAIN, MultipartError, NativeParser, as_bytes
 
 # ; name="value" or ; name=value, where a quoted value may escape " and \
-_PARAMETER = re.compile(r';\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]*))')
+# Some clients send "folder\" without escaping the last character. So \" also closes a
+# value when nothing follows it, or when the next parameter does.
+_PARAMETER = re.compile(r"""
+    ;\s*([^\s=;]+)\s*=\s*
+    (?: "( (?:[^"\\]|\\.)* \\ (?="\s*(?:$|;\s*[^\s=;"]+\s*=\s*")) | (?:[^"\\]|\\.)* )"
+      | ([^\s;]*) )""", re.VERBOSE)
 _ESCAPED = re.compile(r'\\(["\\])')
 
 

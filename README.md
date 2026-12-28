@@ -48,7 +48,7 @@ is short and shows error handling and limits. The installed package needs neithe
 
 ## The SDK
 
-The SDK is the `blood_multipart` Python package. It has two entry points.
+The SDK is the `blood_multipart` Python package. It has two entry points, and a switch for aiohttp.
 
 **`read_parts(content_type, chunks)`** is the one to use in a new app. It accepts any
 async source of bytes and yields a `Part` for each field or file:
@@ -67,6 +67,19 @@ FastAPI forms and Gradio uploads through it.
 Both raise `MultipartError` for a malformed or cut-off upload, and both take
 `max_header_count` (8) and `max_header_size` (4,224 bytes).
 
+**In an aiohttp app**, such as ComfyUI, one line switches every form upload over. Handlers keep calling
+`request.multipart()` or `request.post()` as before:
+
+```python
+from blood_multipart.aiohttp import blood_uploads
+
+app = web.Application(middlewares=[blood_uploads])
+```
+
+It returns aiohttp's own kinds of reader, works with aiohttp 3.11 to 3.14, and decodes base64
+parts. It refuses parts that are themselves multipart, parts with more than 16 headers, and lines ending in
+a bare line feed.
+
 You can also [use the parser directly from Blood](docs/blood-api.md).
 
 ## What your app still has to do
@@ -81,18 +94,23 @@ You can also [use the parser directly from Blood](docs/blood-api.md).
 - **It refuses incomplete uploads.** If the closing marker is missing, python-multipart
   finishes without an error, and a FastAPI form can answer `200 OK` with a file missing. This
   package raises an error.
-- **It covers less.** It replaces the low-level parser only. There is no form object,
+- **It does not mistake a damaged upload for an empty one.** If damage hides every file, python-multipart can
+  report an empty upload. `read_parts` and the aiohttp reader raise an error.
+- **It covers less.** It replaces the low-level parser only. Outside aiohttp there is no form object,
   temporary file handling, or base64 and quoted-printable decoding.
 - **It is not a drop-in for FastAPI's `UploadFile`.** FastAPI has no setting for the parser. Use
   `read_parts` with the raw request instead.
 
+Both refuse a header continued on a second line, and an upload whose first byte is a hyphen that
+does not start the boundary.
+
 ## Is it faster?
 
-The parser itself is faster than python-multipart. How much of that a whole request keeps
-is still being measured, because receiving, hashing and storing a file take time too. This
-section will give figures once they repeat, along with the scripts that produce them.
+That is still being measured, and independent tests check the results. This section will give
+figures once they repeat, with the scripts that produce them, including the cases where
+python-multipart wins.
 
-The gain should be largest where parsing is a big share of the work, such as many small files
+Any gain should be largest where parsing is a big share of the work, such as many small files
 or uploads checked as they arrive. For an ordinary upload form, expect little difference
 and use python-multipart.
 
@@ -113,7 +131,7 @@ To run the tests:
 ```sh
 blood test
 blood build app.main --release -o blood-multipart
-python3 -m pip install python-multipart==0.0.37 fastapi httpx
+python3 -m pip install python-multipart==0.0.37 fastapi httpx aiohttp
 python3 parity/check.py ./blood-multipart
 sh python/build.sh
 PYTHONPATH=python python3 -m unittest discover -s python/tests
