@@ -4,35 +4,42 @@ The same app runs with python-multipart and with Blood over real HTTP. Every rep
 checked against the files that were sent. A third server, `none`, does no parsing, so
 it shows the most that any parser could win.
 
-Measured on commit 9252bc6, on one shared 4-core machine, 8 rounds each. Ratios are
-python-multipart's time divided by Blood's, so above 1x favours Blood.
+Measured on commit c40cb62, on one shared 4-core machine with the server on one core, 8 rounds
+each. Ratios are python-multipart's time divided by Blood's, so above 1x favours Blood.
 
 | Files hashed as they arrive | `MultipartParser` | `read_parts` | No parser |
 |---|---:|---:|---:|
-| One 256 KiB file | 1.03x | 1.08x | 1.28x |
-| One 2 MiB file | 1.07x | 1.09x | 1.15x |
-| One 64 MiB file | 1.06x | 1.07x | 1.15x |
-| One 64 MiB CSV file | 1.08x | 1.09x | 1.15x |
-| 10 small files, mixed sizes | 1.20x | 1.29x | 1.72x |
-| 100 small files, mixed sizes | 1.37x | 1.39x | 2.12x |
-| 900 small files, mixed sizes | 1.41x | 1.40x | 2.22x |
-| 900 files of 1 KiB | 1.95x | 1.97x | 8.21x |
+| One 2 MiB file | 1.07x | 1.07x | 1.17x |
+| One 64 MiB file | 1.06x | 1.06x | 1.12x |
+| One 64 MiB CSV file | 1.11x | 1.11x | 1.18x |
+| 10 small files, mixed sizes | 1.18x | 1.29x | 1.53x |
+| 100 small files, mixed sizes | 1.30x | 1.38x | 2.00x |
+| 900 small files, mixed sizes | 1.45x | 1.45x | 2.20x |
+| 900 files of 1 KiB | 1.96x | 2.13x | 8.01x |
+| 32 clients at once, 200 small files each | 1.43x | 1.49x | |
 
-An independent rerun with `read_parts` gave 1.35x for the 900 mixed files, 2.05x for the
-1 KiB files, 1.08x for the CSV file and no difference for the 256 KiB file.
+One 256 KiB file is left out: python-multipart against itself ranged from 0.76x to 1.17x there.
+On every other body tested against itself it stayed between 0.96x and 1.04x.
+
+The parser got one bug fix after that, a51e447. The main cases were measured again with
+10 rounds (`results/a51e447`) and did not change: 1.45x for the 900 mixed files, 1.06x for one
+64 MiB file, 1.48x for 32 clients.
+
+**The checks by a second session** used other machines and scripts, on c40cb62: 1.45x for the
+900 mixed files, and 1.5x to 1.9x for 32 clients with a server on three cores. The gain depends on
+how the Python app is written. The python-multipart app here collects each part's headers, and one that ignores
+them is 5% to 13% faster.
 
 Where it matters less, or not at all:
 
-- **Sending files on to S3-style storage: no gain.** 1.00x for one 64 MiB file with storage 5 ms away, and 1.00x for 100 small files.
+- **Sending files on to S3-style storage: no gain.** 0.99x to 1.01x, for one 64 MiB file and for 100 small files.
 - **Slow connections:** the upload takes the same time. The server uses 1.1x to 1.2x less CPU.
-- **Ordinary form route:** 1.01x to 1.05x for one file, 1.32x for 900 mixed files.
-- **32 clients at once:** 1.11x for 2 MiB files, 1.41x for 100 small files.
-- **Memory:** the same.
-- **Noise:** python-multipart against itself gave 1.00x to 1.02x, and 0.98x (0.76 to 1.17) for one 256 KiB file, so gains on that row mean nothing.
+- **Ordinary form route:** 1.02x to 1.06x for one file, 1.38x for 900 mixed files.
+- **Memory:** about the same.
 
-The parser alone, with no request around it, is 4.2x faster on the 900 mixed files at 64 KiB
-reads. Most of a request is receiving and hashing, which no parser changes. Both apps
-collect each part's headers. An app that ignores them makes python-multipart 5% to 13% faster.
+The parser alone, with no request around it, is 4.2x faster here on the 900 mixed files at
+64 KiB reads, and 3.4x in the second session's run. Most of a request is receiving and hashing,
+which no parser changes.
 
 ## Uploads that are cut short
 
