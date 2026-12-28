@@ -1,0 +1,21 @@
+{"suite": "store", "route": "/stream/store", "http": "httptools", "storage": "http://127.0.0.1:9200", "python": "3.12.3", "kernel": "6.18.44-fc-v5796"}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 0, "arm": "python#0", "median_ms": 1611.1253999999917, "batch_s": 8.156132973000012, "cpu_ms": 189.81255560000002, "peak_mib": 86.44921875}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 0, "arm": "python#1", "median_ms": 1588.290958000016, "batch_s": 7.944904959999803, "cpu_ms": 175.63499, "peak_mib": 86.4765625}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 1, "arm": "python#1", "median_ms": 1535.771398999941, "batch_s": 7.722671533000039, "cpu_ms": 165.25593700000002, "peak_mib": 86.3984375}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 1, "arm": "python#0", "median_ms": 1514.796201000081, "batch_s": 7.569981882000093, "cpu_ms": 155.048915, "peak_mib": 86.421875}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 2, "arm": "python#0", "median_ms": 1618.9796660000866, "batch_s": 8.052408645000014, "cpu_ms": 185.11283399999996, "peak_mib": 86.3984375}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 2, "arm": "python#1", "median_ms": 1596.1225999999442, "batch_s": 8.073958460000085, "cpu_ms": 177.818857, "peak_mib": 86.46484375}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 3, "arm": "python#1", "median_ms": 1556.0103140001047, "batch_s": 7.7419683529999475, "cpu_ms": 161.3682218, "peak_mib": 86.42578125}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 3, "arm": "python#0", "median_ms": 1577.713360999951, "batch_s": 7.916434321999986, "cpu_ms": 174.9239184, "peak_mib": 86.359375}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 4, "arm": "python#0", "median_ms": 1604.5849570000428, "batch_s": 8.046904483999924, "cpu_ms": 182.2999906, "peak_mib": 86.45703125}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 4, "arm": "python#1", "median_ms": 1567.8736799998205, "batch_s": 7.825834557000007, "cpu_ms": 168.34668099999996, "peak_mib": 86.5}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 5, "arm": "python#1", "median_ms": 1545.0234580000597, "batch_s": 7.71240431199999, "cpu_ms": 159.33023580000003, "peak_mib": 86.4765625}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 5, "arm": "python#0", "median_ms": 1514.6145310000065, "batch_s": 7.607074883999985, "cpu_ms": 154.70646019999998, "peak_mib": 86.5625}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 6, "arm": "python#0", "median_ms": 1518.31509800013, "batch_s": 7.779023059999872, "cpu_ms": 154.10486519999998, "peak_mib": 86.50390625}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 6, "arm": "python#1", "median_ms": 1532.7059469998403, "batch_s": 7.65404089499998, "cpu_ms": 160.19386480000003, "peak_mib": 86.42578125}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 7, "arm": "python#1", "median_ms": 1545.843497000078, "batch_s": 7.6949108660001, "cpu_ms": 164.5044998, "peak_mib": 86.44140625}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 7, "arm": "python#0", "median_ms": 1566.301629999998, "batch_s": 7.845244960999935, "cpu_ms": 175.5647988, "peak_mib": 86.38671875}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 8, "arm": "python#0", "median_ms": 1550.547793000078, "batch_s": 7.99826609999991, "cpu_ms": 189.30822940000002, "peak_mib": 86.41796875}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 8, "arm": "python#1", "median_ms": 1612.816678999934, "batch_s": 8.052283266000131, "cpu_ms": 194.5093496, "peak_mib": 86.4375}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 9, "arm": "python#1", "median_ms": 1573.9786409999397, "batch_s": 7.907785878999903, "cpu_ms": 183.204138, "peak_mib": 86.4765625}
+{"suite": "store", "body": "100 small files", "bytes": 1007545, "round": 9, "arm": "python#0", "median_ms": 1568.4340129998873, "batch_s": 7.8542055319999236, "cpu_ms": 175.9851974, "peak_mib": 86.41015625}

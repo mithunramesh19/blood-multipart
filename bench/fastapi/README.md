@@ -21,9 +21,10 @@ rounds each (6 for the 32 clients and for forms sent to storage, 5 for slow conn
 One 256 KiB file is left out: python-multipart against itself ranged from 0.76x to 1.17x there.
 On every other body tested against itself it stayed between 0.96x and 1.04x.
 
-The parser got one bug fix after that, a51e447. The main cases were measured again with
-10 rounds (`results/a51e447`) and did not change: 1.45x for the 900 mixed files, 1.06x for one
-64 MiB file, 1.48x for 32 clients.
+The parser got bug fixes after that. The main cases were measured again with 10 rounds on
+a51e447 and on the latest version, cd37ddc (`results/cd37ddc`), and did not change. On cd37ddc:
+1.45x for the 900 mixed files, 1.41x for 100, 1.08x for one 64 MiB file and 1.51x for 32 clients.
+The cut-off counts below are identical.
 
 **The checks by a second session** used other machines and scripts, on c40cb62: 1.45x for the
 900 mixed files, and 1.5x to 1.9x for 32 clients with a server on three cores. The gain depends on
@@ -32,7 +33,8 @@ them is 5% to 13% faster.
 
 Where it matters less, or not at all:
 
-- **Sending files on to S3-style storage: no gain.** 0.99x to 1.01x, for one 64 MiB file and for 100 small files. The 100 small files gain 1.38x without storage.
+- **Sending files on to S3-style storage: no gain.** 0.98x to 1.01x across all runs, for one 64 MiB file and for 100 small files. The 0.98x was Blood 2%
+  behind over 10 rounds, and 20 more rounds gave 1.00x. The 100 small files gain 1.38x without storage.
 - **Slow connections:** the upload takes the same time. The server uses 1.1x to 1.2x less CPU.
 - **Ordinary form route:** 1.02x to 1.06x for one file, 1.38x for 900 mixed files.
 - **Memory:** about the same.

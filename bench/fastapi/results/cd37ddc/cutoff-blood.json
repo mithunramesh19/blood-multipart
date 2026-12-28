@@ -1,0 +1,38 @@
+{
+  "parser": "blood",
+  "routes": {
+    "request.form()": {
+      "cuts": 1113,
+      "outcomes": {
+        "200 complete": 3,
+        "400 rejected": 1110
+      },
+      "first_cut_at": {
+        "400 rejected": 0,
+        "200 complete": 1110
+      }
+    },
+    "files: list[UploadFile]": {
+      "cuts": 1113,
+      "outcomes": {
+        "200 complete": 3,
+        "400 rejected": 1110
+      },
+      "first_cut_at": {
+        "400 rejected": 0,
+        "200 complete": 1110
+      }
+    },
+    "three required files": {
+      "cuts": 1116,
+      "outcomes": {
+        "200 complete": 3,
+        "400 rejected": 1113
+      },
+      "first_cut_at": {
+        "400 rejected": 0,
+        "200 complete": 1113
+      }
+    }
+  }
+}
