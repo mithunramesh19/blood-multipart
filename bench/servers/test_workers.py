@@ -5,19 +5,20 @@ import socket
 import unittest
 
 import loadtest as load
+from pyworker import BOUNDARY
 
 
 def body_for(parts):
     return b"".join(
-        b'--upload-demo\r\nContent-Disposition: form-data; name="part"\r\n\r\n'
+        b'--' + BOUNDARY + b'\r\nContent-Disposition: form-data; name="part"\r\n\r\n'
         + data + b"\r\n" for data in parts
-    ) + b"--upload-demo--\r\n"
+    ) + b"--" + BOUNDARY + b"--\r\n"
 
 
 class Workers(unittest.TestCase):
     def request(self, addr, body, expected, missing=0):
         headers = (b"POST /upload HTTP/1.1\r\nHost: localhost\r\n"
-                   b"Content-Type: multipart/form-data; boundary=upload-demo\r\n"
+                   b"Content-Type: multipart/form-data; boundary=" + BOUNDARY + b"\r\n"
                    + f"Content-Length: {len(body) + missing}\r\n".encode()
                    + b"Connection: close\r\n\r\n")
         with socket.create_connection(addr, timeout=5) as conn:
@@ -39,7 +40,7 @@ class Workers(unittest.TestCase):
         with load.pool(engine, chunk, workers=1) as (addr, (proc,)):
             # A one-byte read splits every delimiter. Larger reads exercise
             # coalesced headers, multiple parts and the full benchmark sizes.
-            binary = bytes(range(256)) + b"\r\n--upload-demo-X\x00"
+            binary = bytes(range(256)) + b"\r\n--" + BOUNDARY + b"X\x00"
             self.request(addr, body_for([binary]), len(binary))
             self.request(addr, body_for([b"abc"])[:-3], None)
             self.request(addr, body_for([b"abc"]), None, missing=1)
@@ -59,6 +60,13 @@ class Workers(unittest.TestCase):
         for chunk in (1, 65536):
             with self.subTest(chunk=chunk):
                 self.exercise("blood", chunk)
+
+    def test_discard_servers_count_the_whole_body(self):
+        for engine in load.PARSERS:
+            with self.subTest(engine=engine), load.pool(f"{engine} discard", 7, workers=1) as (addr, _):
+                body = body_for([b"abc"])
+                self.request(addr, body, len(body))
+                self.request(addr, body, None, missing=1)
 
 
 if __name__ == "__main__":

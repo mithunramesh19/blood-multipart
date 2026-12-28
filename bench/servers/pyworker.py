@@ -5,8 +5,10 @@ import sys
 
 import python_multipart
 
+BOUNDARY = b"----WebKitFormBoundary7MA4YWxkTrZu0gW3"
 
-def count_upload(conn, chunk):
+
+def count_upload(conn, chunk, parse=True):
     # The first socket read may contain the entire request, or just one byte.
     data = b""
     while True:
@@ -29,7 +31,7 @@ def count_upload(conn, chunk):
         if not colon or key.lower() in fields:
             raise ValueError("invalid header")
         fields[key.lower()] = value.strip()
-    if fields.get(b"content-type") != b"multipart/form-data; boundary=upload-demo":
+    if fields.get(b"content-type") != b"multipart/form-data; boundary=" + BOUNDARY:
         raise ValueError("unexpected content type")
     length = fields.get(b"content-length", b"")
     if not length.isdigit() or b"transfer-encoding" in fields:
@@ -50,20 +52,28 @@ def count_upload(conn, chunk):
         nonlocal complete
         complete = True
 
+    def discard(block):
+        nonlocal count
+        count += len(block)
+
     parser = python_multipart.MultipartParser(
-        b"upload-demo", {"on_part_data": on_data, "on_end": on_end}
+        BOUNDARY, {"on_part_data": on_data, "on_end": on_end}
     )
+    # Without parsing, count every body byte. That control shows what receiving costs.
+    consume = parser.write if parse else discard
     remaining = size - len(body)
     if remaining < 0:
         raise ValueError("unexpected bytes after body")
     if body:
-        parser.write(body)
+        consume(body)
     while remaining:
         block = conn.recv(min(chunk, remaining))
         if not block:
             raise ValueError("incomplete request")
-        parser.write(block)
+        consume(block)
         remaining -= len(block)
+    if not parse:
+        return str(count).encode()
     parser.finalize()
     # finalize() alone can silently accept an unfinished multipart body.
     if not complete:
@@ -71,13 +81,13 @@ def count_upload(conn, chunk):
     return str(count).encode()
 
 
-def serve(listener, chunk):
+def serve(listener, chunk, parse):
     while True:
         conn, _ = listener.accept()
         with conn:
             try:
                 try:
-                    result = count_upload(conn, chunk)
+                    result = count_upload(conn, chunk, parse)
                     status = b"200 OK"
                 except ValueError:
                     result = b""
@@ -91,8 +101,9 @@ def serve(listener, chunk):
 
 if __name__ == "__main__":
     chunk = int(sys.argv[1])
+    parse = sys.argv[2:] != ["discard"]
     if not 1 <= chunk <= 1048576 or python_multipart.__version__ != "0.0.37":
         sys.exit("Expected 1–1048576 bytes per read and python-multipart 0.0.37")
     with socket.socket(fileno=0) as listener:
         print("READY", flush=True)
-        serve(listener, chunk)
+        serve(listener, chunk, parse)

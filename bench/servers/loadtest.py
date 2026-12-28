@@ -1,16 +1,14 @@
 """Compare two small HTTP upload servers, one per parser, on a private loopback port.
 
-Each run sends the same 1 MiB of text, cut into a chosen number of files.
-It prints one JSON line per trial. Pass saved lines to --report for a table.
+Prints one JSON line per trial. Pass saved lines to --report for a table.
 """
 import argparse
-import asyncio
 import contextlib
 import hashlib
 import json
 import math
-import os
 import platform
+import random
 import select
 import socket
 import statistics
@@ -20,61 +18,90 @@ import threading
 import time
 from pathlib import Path
 
+from pyworker import BOUNDARY
+
 HERE = Path(__file__).resolve().parent
-COMMANDS = {
+PARSERS = {
     "blood": [str(HERE / "worker")],
     "python": [sys.executable, str(HERE / "pyworker.py")],
 }
-CLIENTS = (1, 10, 50, 100)
+# Past four clients, uploads only queue and the client uses up the processor time.
+CLIENTS = (1, 4)
 WORKERS = 4
 ROUNDS = 5
+SECONDS = .6
 MIB = 1 << 20
-BOUNDARY = "upload-demo"
-FILE_COUNTS = {"one": 1, "near": 1, "sixteen": 16, "medium": 128, "folder": 500, "batch": 1024}
+# How many files share how many bytes. Files hold random bytes unless noted.
+PROFILES = {
+    "one": (1, MIB),
+    "repeats": (1, MIB),  # the letter x, over and over
+    "near": (1, MIB),     # every 4 KiB starts a boundary that fails at its last byte
+    "sixteen": (16, MIB),
+    "medium": (128, MIB),
+    "folder": (500, MIB),
+    "batch": (1024, MIB),
+    "mixed": (500, 8 * MIB),  # from under 100 bytes to over 100 KiB
+    "large": (1, 32 * MIB),
+}
+
+
+def file_sizes(profile):
+    count, total = PROFILES[profile]
+    if profile != "mixed":
+        # Spread the remainder so sizes differ by at most one byte.
+        return [total // count + (i < total % count) for i in range(count)]
+    # Like a real folder: many small files and a few big ones.
+    rng = random.Random(500)
+    weights = [rng.lognormvariate(0, 1.7) for _ in range(count)]
+    sizes = [int(total * w / sum(weights)) for w in weights]
+    sizes[0] += total - sum(sizes)
+    return sizes
 
 
 def fixture(profile):
-    """Return the multipart body and the SHA-256 of the file bytes inside it."""
-    count = FILE_COUNTS[profile]
-    # "near" starts every 4 KiB of one file with a boundary that fails at its last byte.
-    text = (f"\r\n--{BOUNDARY[:-1]}X".encode().ljust(4096, b"x") * 256
-            if profile == "near" else b"x" * MIB)
+    """Return the multipart body, its number of file bytes and their SHA-256."""
+    total = PROFILES[profile][1]
+    if profile == "repeats":
+        content = b"x" * total
+    elif profile == "near":
+        content = (b"\r\n--" + BOUNDARY[:-1] + b"?").ljust(4096, b"x") * (total // 4096)
+    else:
+        content = random.Random(1).randbytes(total)
     body = bytearray()
     start = 0
-    for i in range(count):
-        # Spread the remainder so file sizes differ by at most one byte.
-        end = start + MIB // count + (i < MIB % count)
-        body += (f'--{BOUNDARY}\r\nContent-Disposition: form-data; name="files"; filename="part-{i}.txt"\r\n'
-                 "Content-Type: text/plain; charset=utf-8\r\n\r\n").encode()
-        body += text[start:end] + b"\r\n"
-        start = end
-    body += f"--{BOUNDARY}--\r\n".encode()
-    return bytes(body), hashlib.sha256(text).hexdigest()
+    for i, size in enumerate(file_sizes(profile)):
+        body += b"--" + BOUNDARY + (f'\r\nContent-Disposition: form-data; name="files"; filename="part-{i}.bin"\r\n'
+                                    "Content-Type: application/octet-stream\r\n\r\n").encode()
+        body += content[start:start + size] + b"\r\n"
+        start += size
+    body += b"--" + BOUNDARY + b"--\r\n"
+    return bytes(body), total, hashlib.sha256(content).hexdigest()
 
 
 def http_request(body):
-    return (f"POST /upload HTTP/1.1\r\nHost: localhost\r\n"
-            f"Content-Type: multipart/form-data; boundary={BOUNDARY}\r\n"
-            f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body
+    return (b"POST /upload HTTP/1.1\r\nHost: localhost\r\n"
+            b"Content-Type: multipart/form-data; boundary=" + BOUNDARY + b"\r\n"
+            b"Content-Length: %d\r\nConnection: close\r\n\r\n" % len(body)) + body
 
 
-def check_response(response):
+def check_response(response, expected):
     headers, _, payload = response.partition(b"\r\n\r\n")
-    if not headers.startswith(b"HTTP/1.1 200 ") or payload != str(MIB).encode():
+    if not headers.startswith(b"HTTP/1.1 200 ") or payload != str(expected).encode():
         raise ValueError(f"Worker returned unexpected result: {response[:120]!r}")
 
 
 @contextlib.contextmanager
 def pool(engine, chunk, workers=WORKERS):
     """Start workers that share one listening socket. Never expose them to a network."""
+    parser, _, discard = engine.partition(" ")
+    command = [*PARSERS[parser], str(chunk), *([discard] if discard else [])]
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen(256)
         procs = []
         try:
             for _ in range(workers):
-                procs.append(subprocess.Popen([*COMMANDS[engine], str(chunk)],
-                                              stdin=listener, stdout=subprocess.PIPE))
+                procs.append(subprocess.Popen(command, stdin=listener, stdout=subprocess.PIPE))
             for proc in procs:
                 if not select.select([proc.stdout], [], [], 10)[0] or proc.stdout.readline() != b"READY\n":
                     raise RuntimeError(f"{engine} worker failed to start")
@@ -86,43 +113,44 @@ def pool(engine, chunk, workers=WORKERS):
                 proc.stdout.close()
 
 
-async def traffic(address, source, clients, count, nodelay):
-    """Each client sends its next upload as soon as the last one is answered."""
-    loop = asyncio.get_running_loop()
+def upload(address, request, expected, nodelay):
+    with socket.create_connection(address, timeout=30) as sock:
+        if nodelay:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        sock.sendall(request)
+        response = bytearray()
+        while data := sock.recv(1024):
+            response += data
+    check_response(response, expected)
+
+
+def traffic(address, request, expected, clients, seconds, nodelay):
+    """Each client uploads again as soon as it is answered, until time is up.
+
+    Clients are threads, because a single-threaded client held back the faster
+    servers. Compare a result with the discard servers: where they are no faster,
+    the client is the limit, not the parser.
+    """
     latencies = []
-    jobs = iter(range(count))
-
-    async def client():
-        for _ in jobs:
-            start = time.perf_counter()
-            with socket.socket() as sock:
-                sock.setblocking(False)
-                if nodelay:
-                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                await loop.sock_connect(sock, address)
-                # sendfile keeps the client cheap. The explicit offset lets
-                # concurrent clients share one memory-backed file.
-                await loop.sock_sendfile(sock, source, offset=0, fallback=False)
-                response = bytearray()
-                while data := await loop.sock_recv(sock, 1024):
-                    response += data
-                check_response(response)
-            latencies.append((time.perf_counter() - start) * 1000)
-
+    errors = []
     start = time.perf_counter()
-    async with asyncio.timeout(90), asyncio.TaskGroup() as group:
-        for _ in range(clients):
-            group.create_task(client())
+
+    def client():
+        try:
+            while (begin := time.perf_counter()) < start + seconds:
+                upload(address, request, expected, nodelay)
+                latencies.append((time.perf_counter() - begin) * 1000)
+        except Exception as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=client) for _ in range(clients)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if errors:
+        raise errors[0]
     return time.perf_counter() - start, sorted(latencies)
-
-
-def memory(procs):
-    """Resident MiB summed over the workers, counting shared pages once per worker."""
-    total = 0
-    for proc in procs:
-        rollup = Path(f"/proc/{proc.pid}/smaps_rollup").read_text()
-        total += next(int(line.split()[1]) for line in rollup.splitlines() if line.startswith("Rss:"))
-    return total / 1024
 
 
 def cpu_seconds(procs):
@@ -133,82 +161,74 @@ def percentile(ordered, share):
     return ordered[math.ceil(share * len(ordered)) - 1]
 
 
-async def trial(address, procs, source, clients, nodelay):
-    peaks = [memory(procs)]
-    stopped = threading.Event()
-
-    def sample():
-        while not stopped.wait(.01):
-            peaks.append(memory(procs))
-
-    sampler = asyncio.create_task(asyncio.to_thread(sample))
-    before = cpu_seconds(procs)
-    count = max(100, 3 * clients)
-    try:
-        seconds, latencies = await traffic(address, source, clients, count, nodelay)
-        cpu = cpu_seconds(procs) - before
-    finally:
-        stopped.set()
-        await sampler
-    return dict(requests=count, mibps=count / seconds, cpuMsPerMiB=1000 * cpu / count,
-                p50ms=statistics.median(latencies), p95ms=percentile(latencies, .95), rssMiB=max(peaks))
-
-
-async def run(profile, chunk, nodelay, clients=CLIENTS, rounds=ROUNDS):
-    request = http_request(fixture(profile)[0])
+def run(profile, chunk, nodelay, clients=CLIENTS, rounds=ROUNDS, seconds=SECONDS):
+    body, payload, _ = fixture(profile)
+    request = http_request(body)
+    # The discard servers receive the same upload without parsing it.
+    expected = {"blood": payload, "python": payload, "blood discard": len(body), "python discard": len(body)}
     with contextlib.ExitStack() as stack:
-        source = stack.enter_context(os.fdopen(os.memfd_create("upload"), "w+b"))
-        source.write(request)
-        source.flush()
-        pools = {name: stack.enter_context(pool(name, chunk)) for name in COMMANDS}
-        for address, _ in pools.values():
-            await traffic(address, source, 8, 24, nodelay)
+        pools = {name: stack.enter_context(pool(name, chunk)) for name in expected}
+        for name, (address, _) in pools.items():
+            traffic(address, request, expected[name], 8, .1, nodelay)
         for index, level in enumerate(clients):
             for r in range(rounds):
-                # Alternate which parser goes first.
-                for engine in (reversed(pools) if (r + index) % 2 else pools):
-                    result = await trial(*pools[engine], source, level, nodelay)
-                    yield dict(profile=profile, files=FILE_COUNTS[profile], chunk=chunk, nodelay=nodelay,
-                               clients=level, round=r + 1, engine=engine, python=platform.python_version(),
-                               **{k: round(v, 3) for k, v in result.items()})
+                # Alternate which server goes first.
+                for name in (reversed(pools) if (r + index) % 2 else pools):
+                    address, procs = pools[name]
+                    before = cpu_seconds(procs)
+                    elapsed, latencies = traffic(address, request, expected[name], level, seconds, nodelay)
+                    cpu = cpu_seconds(procs) - before
+                    mib = len(latencies) * payload / MIB
+                    yield dict(profile=profile, files=PROFILES[profile][0], mib=payload // MIB, chunk=chunk,
+                               nodelay=nodelay, clients=level, round=r + 1, engine=name,
+                               python=platform.python_version(), requests=len(latencies),
+                               seconds=round(elapsed, 3), mibps=round(mib / elapsed, 1),
+                               cpuMsPerMiB=round(1000 * cpu / mib, 4),
+                               p50ms=round(statistics.median(latencies), 3),
+                               p95ms=round(percentile(latencies, .95), 3))
 
 
 def report(trials):
     """One table row per setting. Ratios compare the two parsers within each round."""
     groups = {}
     for t in trials:
-        key = t["profile"], t["files"], t["chunk"], t["nodelay"], t["clients"]
+        key = t["profile"], t["files"], t["mib"], t["chunk"], t["nodelay"], t["clients"]
         groups.setdefault(key, {}).setdefault(t["engine"], []).append(t)
-    lines = ["| Profile | Files | Read KiB | No-delay | Clients | Python MiB/s | Blood MiB/s | Blood / Python (range) | Python p95 ms | Blood p95 ms |",
-             "|---|---:|---:|---|---:|---:|---:|---:|---:|---:|"]
-    for (profile, files, chunk, nodelay, clients), engines in groups.items():
-        pairs = [sorted(engines[name], key=lambda t: t["round"]) for name in ("python", "blood")]
-        ratios = [b["mibps"] / p["mibps"] for p, b in zip(*pairs, strict=True)]
-        speed, wait = ([statistics.median(t[field] for t in side) for side in pairs]
-                       for field in ("mibps", "p95ms"))
-        lines.append(f"| {profile} | {files} | {chunk // 1024} | {'on' if nodelay else 'off'} | {clients} "
-                     f"| {speed[0]:.0f} | {speed[1]:.0f} "
-                     f"| **{statistics.median(ratios):.1f}x** ({min(ratios):.1f}–{max(ratios):.1f}) "
-                     f"| {wait[0]:.1f} | {wait[1]:.1f} |")
+    lines = ["| Profile | Files | Total MiB | Read KiB | No-delay | Clients | Python MiB/s | Blood MiB/s | Blood / Python (range) "
+             "| Python CPU ms/MiB | Blood CPU ms/MiB | No parsing, Python MiB/s | No parsing, Blood MiB/s |",
+             "|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for (profile, files, mib, chunk, nodelay, clients), engines in groups.items():
+        def median(name, field):
+            return statistics.median(t[field] for t in engines[name])
+        python, blood = (sorted(engines[name], key=lambda t: t["round"]) for name in ("python", "blood"))
+        ratios = [b["mibps"] / p["mibps"] for p, b in zip(python, blood, strict=True)]
+        lines.append(f"| {profile} | {files} | {mib} | {chunk // 1024} | {'on' if nodelay else 'off'} | {clients} "
+                     f"| {median('python', 'mibps'):.0f} | {median('blood', 'mibps'):.0f} "
+                     f"| **{statistics.median(ratios):.2f}x** ({min(ratios):.2f}–{max(ratios):.2f}) "
+                     f"| {median('python', 'cpuMsPerMiB'):.2f} | {median('blood', 'cpuMsPerMiB'):.2f} "
+                     f"| {median('python discard', 'mibps'):.0f} | {median('blood discard', 'mibps'):.0f} |")
     return "\n".join(lines)
 
 
-async def main():
+def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("profiles", nargs="*", choices=[*FILE_COUNTS, []], help="default: all")
+    parser.add_argument("profiles", nargs="*", help=f"any of {', '.join(PROFILES)} (default: all)")
+    parser.add_argument("--clients", type=int, nargs="+", default=CLIENTS)
     parser.add_argument("--chunk", type=int, choices=[4096, 65536], default=65536, help="largest read, in bytes")
     parser.add_argument("--nagle", action="store_true", help="leave the client's no-delay setting off")
     parser.add_argument("--smoke", action="store_true", help="one short round, to check that everything runs")
     parser.add_argument("--report", action="store_true", help="read saved lines from stdin and print a table")
     args = parser.parse_args()
+    if unknown := set(args.profiles) - set(PROFILES):
+        parser.error(f"unknown profile: {', '.join(sorted(unknown))}")
     if args.report:
         print(report([json.loads(line) for line in sys.stdin]))
         return
-    quick = dict(clients=(1, 8), rounds=1) if args.smoke else {}
-    for profile in args.profiles or FILE_COUNTS:
-        async for row in run(profile, args.chunk, not args.nagle, **quick):
+    quick = dict(rounds=1, seconds=.05) if args.smoke else {}
+    for profile in args.profiles or PROFILES:
+        for row in run(profile, args.chunk, not args.nagle, clients=args.clients, **quick):
             print(json.dumps(row), flush=True)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

@@ -50,6 +50,13 @@ jobs:
           python -m pip install -r parity/requirements.txt
           blood build app.main --release -o blood-multipart
           python parity/check.py ./blood-multipart
+      - name: Test the benchmark servers
+        run: |
+          blood build servers.main --release -o bench/servers/worker
+          cd bench/servers
+          python -m unittest
+          python loadtest.py folder --smoke > trials.jsonl
+          python loadtest.py --report < trials.jsonl
       - name: Build the wheel and test it in a clean environment
         run: |
           sh python/build.sh --wheel
