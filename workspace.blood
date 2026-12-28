@@ -1,4 +1,4 @@
 Workspace {
-    members: ["app", "native", "pkg/multipart"]
+    members: ["app", "bench/servers", "native", "pkg/multipart"]
     toolchain: "0.0.25"
 }

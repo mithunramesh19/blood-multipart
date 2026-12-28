@@ -1,0 +1,6 @@
+Package {
+    name: "servers"
+    entry: "servers.main"
+    caps: [.Env, .Stdio, .Net]
+    deps: [Dep { name: "multipart", caps: [] }]
+}
