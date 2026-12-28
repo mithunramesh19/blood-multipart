@@ -224,6 +224,8 @@ def main():
             # Fresh processes each round, in alternating order.
             for arm in arms if turn % 2 == 0 else arms[::-1]:
                 parser = arm.split("#")[0]
+                if parser == "none" and route.endswith("store") and len(expected) > 1:
+                    continue  # it cannot split files, so it would store one object, not many
                 check = None if parser == "none" else expected
                 with server(parser, http_stack, args.storage) as port:
                     visit(port, route, body, check, max(2, requests // 4), **extra)  # warm up
